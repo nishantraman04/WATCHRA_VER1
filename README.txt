@@ -1,0 +1,72 @@
+WATCH-RA app, version 1.0.0 (Phase 1 prototype)
+================================================
+
+What this folder is
+-------------------
+A complete app that runs in Chrome on an Android phone. It has no server part.
+All study data stay on the phone until the investigator downloads them.
+
+Files
+  index.html              the page
+  core.js                 calculations (DAS28-CRP, band read-outs, correlations, Excel writer)
+  app.js                  patient screens (timed task, weekly report, medicine log)
+  inv.js                  investigator screens (enrolment, visit, band data, output)
+  sw.js                   lets the app open without internet
+  manifest.webmanifest    lets Chrome install it on the home screen
+  icon.svg, icon-192.png, icon-512.png
+
+A. Put it on a phone (10 minutes, once)
+---------------------------------------
+1. Upload this folder to any web host that gives an https address.
+   Netlify Drop, GitHub Pages and Firebase Hosting are free and need no server set-up.
+2. Open the address in Chrome on the Android phone.
+3. Chrome menu > Add to Home screen. The app now opens like any other app, also offline.
+4. Tap "Enrol a patient". Set the investigator PIN, fill the profile, set the screen size with a bank card.
+
+B. Band data (once, by the investigator)
+----------------------------------------
+Fitbit data can now be read only through the Google Health API. The old Fitbit Web API was switched off on 2 Nov 2026.
+1. Google Cloud console: create a project. Enable "Google Health API".
+2. Google Auth Platform: user type External. Add each study Google account under Test users.
+3. Data access: add the three read-only Google Health scopes
+     .../auth/googlehealth.activity_and_fitness.readonly
+     .../auth/googlehealth.health_metrics_and_measurements.readonly
+     .../auth/googlehealth.sleep.readonly
+4. Credentials: create an OAuth client ID, type Web application.
+   Authorised JavaScript origins: the https address of the app (step A1).
+5. In the app: Investigator > Settings > paste the client ID. Then Band data > Sign in > Pull.
+If sign-in fails: use Google's OAuth 2.0 Playground with the same scopes, copy the access token,
+and paste it on the Band data screen. Google's own walk-through:
+https://developers.google.com/health/codelabs/make-your-first-api-call-using-oauth2-playground
+
+NOT YET TESTED AGAINST A REAL BAND. The request and field names follow Google's published
+reference, and the app was tested against a stand-in that returns data in that format.
+Wear the Inspire 3 for 3 nights, then pull. If any line of the log says "refused",
+copy the log (button under it) and send it for correction.
+
+C. Output
+---------
+Investigator > Output > Download the Excel workbook. Sheets:
+  Read_me        data dictionary
+  Profile        one row per patient
+  Daily          one row per patient-day: band read-outs, task read-outs, stiffness report
+  Weekly         weekly report
+  Visits         DAS28-CRP, flare flags, 7-day means of the digital measures before the visit
+  Task_sessions  one row per task session
+  Correlations   Phase 1 correlations
+The backup (.json) holds everything, photos included. Backups of several patients can be pooled
+on one phone or computer: Output > Pooled analysis.
+
+D. Limits of this version
+-------------------------
+- Android and Chrome only.
+- Reminders go through the phone calendar (Settings > Download the calendar file). The app does not send its own alerts.
+- No weather or air-quality data. Day of week and national holidays are added automatically.
+- The weekly ratings are in the investigators' own wording. They are not the licensed RA Flare Questionnaire text.
+- HAQ-DI, RAID, NASA-TLX and the Kuppuswamy scale are not in the app. Use paper forms.
+- Research prototype. Not a medical device. It gives no advice on treatment.
+
+Testing
+-------
+tests/core_test.js   25 checks of the calculations (Spearman and t-distribution against SciPy, DAS28-CRP, band read-outs)
+tests/ui_test.js     full run in a phone-sized Chrome: enrolment, task, weekly report, visit, band import and pull, workbook
