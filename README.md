@@ -2,7 +2,7 @@
 
 **Wearable Assessment and Tracking for Clinical flare prediction at Home in Rheumatoid Arthritis.**
 
-Phase 1 prototype, version 2.0.1. A study app that runs in Chrome on an Android phone.
+Phase 1 prototype, version 2.0.2. A study app that runs in Chrome on an Android phone.
 Participants and the study team sign in with an email ID. Entries are saved on the phone first and
 copied to the study database (Google Firebase) when there is internet. A demonstration version
 works on one phone alone and sends nothing.

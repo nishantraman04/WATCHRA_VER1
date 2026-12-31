@@ -250,6 +250,14 @@ const log = (...a) => console.log(...a);
   assert.equal(srv.log.length, before); assert.equal(await demo.locator('#btnAccount').count(), 0); assert.equal(await demo.locator('#btnInv').count(), 1);
   log('ok   demonstration version works on the phone alone: no call to the server');
 
+  // ---- the owner signs in through the Participant card by mistake: still the owner screen, and the account is put right
+  srv.docs['users/' + uidOf(OWNER)].role = 'participant'; srv.docs['users/' + uidOf(OWNER)].status = 'registered';
+  const owner2 = await phone('owner-wrong-card', OWNER);
+  await owner2.click('#w-part'); await owner2.click('#si-agree'); await owner2.click('#si-google'); await owner2.waitForSelector('#ad-owner');
+  assert.deepEqual([srv.docs['users/' + uidOf(OWNER)].role, srv.docs['users/' + uidOf(OWNER)].status], ['admin', 'approved']);
+  assert(await refused(part, uid => WRB.update('users/' + uid, { role: 'admin', status: 'approved' }), u1), 'nobody else can do the same');
+  log('ok   the owner lands on the owner screen whichever card is used; nobody else can');
+
   // ---- a returning admin is taken straight to the study team screen
   await admin.reload(); await admin.waitForSelector('#ad-reg');
   log('ok   an admin who opens the app again lands on the study team screen');
