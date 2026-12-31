@@ -67,7 +67,9 @@
   /* ------------------------------------------------------------ storage (stays on this phone) */
   function load() { try { var t = localStorage.getItem(KEY); return t ? JSON.parse(t) : null; } catch (e) { mem.noStore = true; return null; } }
   function save() {
+    if (APP.remote) { if (APP.onSave) APP.onSave(); return; }   /* a server copy opened by the study team is never written to this device */
     try { localStorage.setItem(KEY, JSON.stringify(APP.S)); mem.noStore = false; } catch (e) { mem.noStore = true; }
+    if (APP.onSave) APP.onSave();
     try { if (window.claude && window.claude.hot && window.claude.hot.snapshot) window.claude.hot.snapshot(function () { return { S: APP.S }; }); } catch (e2) { /* preview only */ }
   }
   function blank() {
@@ -90,6 +92,7 @@
   }
   function photoAll() {
     return new Promise(function (res) {
+      if (APP.remote) return res(APP.remotePhotos());   /* a participant opened by the study team: the photographs come from the server */
       var out = {}, k; for (k in mem.photos) out[k] = mem.photos[k];
       if (!idb) return res(out);
       try {
@@ -131,9 +134,9 @@
 
   /* ------------------------------------------------------------ welcome */
   function vWelcome() {
-    return [header('Wearable Assessment and Tracking for Clinical flare prediction at Home in Rheumatoid Arthritis'),
+    return [header(APP.cloud ? 'Demonstration version' : 'Wearable Assessment and Tracking for Clinical flare prediction at Home in Rheumatoid Arthritis', APP.cloud ? function () { go('welcome'); } : null),
       el('div', { class: 'card' }, el('h2', { text: 'This phone has no patient yet' }),
-        el('p', { text: 'The investigator enrols the patient on this phone. Data stay on this phone until the investigator exports them.' }),
+        el('p', { text: 'The investigator enrols the patient on this phone with a PIN. Data stay on this phone until the investigator exports them. Nothing is sent to the study server.' }),
         el('button', { class: 'btn', type: 'button', id: 'btnEnrol', onclick: function () { APP.startEnrol(); } }, 'Enrol a patient'),
         el('button', { class: 'btn ghost', type: 'button', id: 'btnDemo', onclick: function () { APP.S = WR.makeDemo(today()); var b = blank().settings, k; for (k in b) if (APP.S.settings[k] == null) APP.S.settings[k] = b[k]; APP.S.medlog = {}; save(); go('home'); } }, 'Open the demonstration'),
         el('button', { class: 'btn ghost', type: 'button', onclick: function () { APP.restore(); } }, 'Restore from a backup file')),
@@ -198,13 +201,16 @@
     }
     var sk = streak();
     return [header((p.studyId || '') + '  \u00B7  ' + fmtDate(t)), demoBanner(),
+      S.cloud && S.cloud.kind === 'volunteer' ? el('div', { class: 'note', text: 'Volunteer account, for testing the app.' }) : null,
+      S.cloud && !st.pxPerMm ? el('div', { class: 'card', id: 'card-calib' }, el('h2', { text: 'Set the screen size first' }), el('p', { class: 'sub', text: 'Needed once. Keep a bank card ready.' }), el('button', { class: 'btn', type: 'button', onclick: function () { go('inv-calib', { first: true }); } }, 'Set the screen size')) : null,
       mem.noStore ? el('div', { class: 'banner', text: 'This browser is not saving data. Open the installed app, or allow site storage.' }) : null,
       sk >= 3 ? el('div', { class: 'note', text: '\u2605 ' + sk + ' days in a row with both tasks done.' }) : null,
       cards,
       el('div', { class: 'card' }, el('h3', { text: 'Other' }),
         el('button', { class: 'btn ghost', type: 'button', id: 'btnPractice', onclick: function () { APP.runTask('practice'); } }, 'Practise the task'),
         weeklyDue() ? null : el('button', { class: 'btn ghost', type: 'button', id: 'btnFlare', onclick: function () { go('weekly', { flare: 1 }); } }, 'I think I am having a flare')),
-      el('button', { class: 'link', type: 'button', id: 'btnInv', onclick: function () { APP.openInv(); } }, 'For the investigator')];
+      S.cloud ? [APP.cloudHomeNote ? APP.cloudHomeNote() : null, el('button', { class: 'link', type: 'button', id: 'btnAccount', onclick: function () { go('account'); } }, 'Account')]
+        : el('button', { class: 'link', type: 'button', id: 'btnInv', onclick: function () { APP.openInv(); } }, 'For the investigator')];
   }
   function mtxSkip(t) {
     var reasons = ['Forgot', 'Felt unwell', 'Side effects', 'Tablets finished', 'Doctor advised', 'Other'];
@@ -498,18 +504,23 @@
         return out;
       },
       function () {
-        var prev = el('div');
-        if (w.photoData) prev.appendChild(el('img', { class: 'ph', alt: 'Hand photograph taken now', src: w.photoData }));
-        var input = el('input', { type: 'file', accept: 'image/*', capture: 'environment', id: 'w-photo', style: 'display:none', onchange: function (e) {
-          var f = e.target.files && e.target.files[0]; if (!f) return;
-          shrinkImage(f).then(function (data) { w.photoData = data; redraw(); }, function () { toast('The photo could not be read. Try again.'); });
-        } });
-        return [el('p', { class: 'q', text: 'Photograph of both hands' }),
+        w.photos = w.photos || {};
+        function hand(side, label, other) {
+          var prev = el('div'), low = label.toLowerCase();
+          if (w.photos[side]) prev.appendChild(el('img', { class: 'ph', alt: label + ' hand photograph taken now', src: w.photos[side] }));
+          var input = el('input', { type: 'file', accept: 'image/*', capture: 'environment', id: 'w-photo-' + side, style: 'display:none', onchange: function (e) {
+            var f = e.target.files && e.target.files[0]; if (!f) return;
+            shrinkImage(f).then(function (data) { w.photos[side] = data; redraw(); }, function () { toast('The photo could not be read. Try again.'); });
+          } });
+          return el('div', { class: 'stack', style: 'gap:8px', id: 'w-hand-' + side }, el('p', { class: 'q', text: label + ' hand' }),
+            el('p', { class: 'sub', text: 'Hold the phone in your ' + other + ' hand.' }), prev, input,
+            el('button', { class: 'btn ghost', type: 'button', onclick: function () { input.click(); } }, w.photos[side] ? 'Take the ' + low + ' hand again' : 'Photograph the ' + low + ' hand'));
+        }
+        return [el('p', { class: 'q', text: 'Photograph of each hand, one at a time' }),
           handGuide(),
-          el('ul', { class: 'stack', style: 'margin:0;padding-left:20px;gap:4px' }, el('li', { text: 'Both hands flat on a plain table, palms down, fingers spread.' }), el('li', { text: 'Remove rings and watch if you can. Good light, no flash.' }), el('li', { text: 'Ask someone to take the photo from straight above.' })),
-          prev, input,
-          el('button', { class: 'btn ghost', type: 'button', onclick: function () { input.click(); } }, w.photoData ? 'Take the photo again' : 'Take the photo'),
-          el('button', { class: 'link', type: 'button', id: 'w-skipPhoto', onclick: function () { w.photoSkipped = true; next(); } }, 'Skip the photo this week')];
+          el('ul', { class: 'stack', style: 'margin:0;padding-left:20px;gap:4px' }, el('li', { text: 'One hand flat on a plain table, palm down, fingers spread.' }), el('li', { text: 'Hold the phone in the other hand, straight above. The whole hand and the wrist must be inside the picture.' }), el('li', { text: 'Remove rings and watch if you can. Good light, no flash.' })),
+          hand('R', 'Right', 'left'), hand('L', 'Left', 'right'),
+          el('button', { class: 'link', type: 'button', id: 'w-skipPhoto', onclick: function () { w.photoSkipped = true; next(); } }, 'Skip the photos this week')];
       }
     ];
     var body = el('div', { class: 'card', id: 'weeklyCard' }), nav = el('div', { class: 'rowgap' }), stepLabel = el('div', { class: 'steps' });
@@ -529,7 +540,11 @@
         tender: w.tender.slice(), swollen: w.swollen.slice(), worstDays: w.worstDays.slice().sort(), noWorstDay: !!w.noWorstDay, worstPain: w.noWorstDay ? null : w.worstPain, worstWhen: w.noWorstDay ? '' : w.worstWhen,
         mtx: S.profile.mtxDose ? w.mtx : '', mtxReason: w.mtx === 'skipped' ? w.mtxReason : '', folic: S.profile.mtxDose ? w.folic : '', steroid: w.steroid, steroidUp: !!w.steroidUp, nsaidDays: w.nsaidDays };
       var p = Promise.resolve();
-      if (w.photoData) { rec.photoId = 'hand_' + t; p = photoPut(rec.photoId, w.photoData); }
+      ['R', 'L'].forEach(function (side) {
+        if (!w.photos || !w.photos[side] || w.photoSkipped) return;
+        var id = 'hand_' + side + '_' + t, data = w.photos[side]; rec['photo' + side] = id;
+        p = p.then(function () { return photoPut(id, data); });
+      });
       p.then(function () {
         S.weekly.push(rec); S.stars = (S.stars || 0) + 2; mem.weekly = null; save();
         ask('Thank you', rec.flare ? 'Your report is saved. Please tell your doctor about the flare. The study team will arrange a visit within a week.' : 'Your weekly report is saved. You earned 2 stars \u2605\u2605', [['Finish', true]]).then(function () { go('home'); });
@@ -546,15 +561,14 @@
     return [header('Weekly report'), demoBanner(), stepLabel, body, nav];
   }
   function handGuide() {
-    var g = svg('svg', { viewBox: '0 0 320 170', role: 'img', 'aria-label': 'Both hands flat, fingers spread, inside the frame', style: 'width:100%;max-width:340px;display:block;margin:0 auto' });
-    g.appendChild(svg('rect', { x: 6, y: 6, width: 308, height: 158, rx: 10, fill: '#f4f7f8', stroke: '#0b4f5c', 'stroke-width': 2, 'stroke-dasharray': '8 6' }));
-    [[90, 1], [230, -1]].forEach(function (h) {
-      var cx = h[0], s = h[1], d = 'M' + (cx - 26) + ' 150 L' + (cx - 26) + ' 105 ';
-      [[-34, 62], [-14, 40], [8, 34], [28, 46]].forEach(function (f) { d += 'M' + (cx + s * f[0]) + ' 110 L' + (cx + s * (f[0] * 1.25)) + ' ' + f[1] + ' '; });
-      d += 'M' + (cx + s * 40) + ' 130 L' + (cx + s * 64) + ' 96';
-      g.appendChild(svg('ellipse', { cx: cx, cy: 128, rx: 36, ry: 26, fill: '#d9e3e6' }));
-      g.appendChild(svg('path', { d: d, stroke: '#d9e3e6', 'stroke-width': 15, 'stroke-linecap': 'round', fill: 'none' }));
-    });
+    var g = svg('svg', { viewBox: '0 0 320 190', role: 'img', 'aria-label': 'One hand flat, fingers spread, inside the frame', style: 'width:100%;max-width:340px;display:block;margin:0 auto' });
+    g.appendChild(svg('rect', { x: 70, y: 6, width: 180, height: 178, rx: 10, fill: '#f4f7f8', stroke: '#0b4f5c', 'stroke-width': 2, 'stroke-dasharray': '8 6' }));
+    var cx = 156, d = '';
+    [[-36, 66], [-15, 40], [9, 33], [31, 48]].forEach(function (f) { d += 'M' + (cx + f[0]) + ' 118 L' + (cx + f[0] * 1.3) + ' ' + f[1] + ' '; });
+    d += 'M' + (cx + 42) + ' 140 L' + (cx + 70) + ' 102';
+    g.appendChild(svg('rect', { x: cx - 26, y: 150, width: 52, height: 34, fill: '#d9e3e6' }));
+    g.appendChild(svg('ellipse', { cx: cx, cy: 136, rx: 40, ry: 30, fill: '#d9e3e6' }));
+    g.appendChild(svg('path', { d: d, stroke: '#d9e3e6', 'stroke-width': 17, 'stroke-linecap': 'round', fill: 'none' }));
     return g;
   }
   function shrinkImage(file) {

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>WATCH-RA</title>
-<meta name="claude:search" content="WATCH-RA is a study app for rheumatoid arthritis. The patient does a 20-second tap, drag and number-typing task twice a day, a weekly report with a joint map, and a medicine log. The investigator records a DAS28-CRP clinic visit, links wrist band data and downloads an Excel workbook. Plain clinical layout in white and dark teal, built for a phone held upright.">
+<meta name="claude:search" content="WATCH-RA is a study app for rheumatoid arthritis. The patient does a 20-second tap, drag and number-typing task twice a day, a weekly report with a joint map, and a medicine log. Participants register with an email ID; the study team enrols them, records DAS28-CRP clinic visits, links wrist band data and downloads an Excel workbook. Plain clinical layout in white and dark teal, built for a phone held upright.">
 <meta name="theme-color" content="#0b4f5c">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -48,7 +48,7 @@ button{font:inherit;color:inherit}
 .rowgap>*{flex:1 1 140px}
 label.f{display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:15.5px}
 label.f small{font-weight:400;color:var(--muted)}
-input[type=text],input[type=number],input[type=date],input[type=time],select,textarea{font:inherit;min-height:48px;border:1.5px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;color:var(--ink);width:100%}
+input[type=text],input[type=password],input[type=number],input[type=date],input[type=time],select,textarea{font:inherit;min-height:48px;border:1.5px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;color:var(--ink);width:100%}
 textarea{min-height:90px;font-size:14px;font-family:ui-monospace,Menlo,Consolas,monospace}
 .opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .opts.one{grid-template-columns:1fr}
@@ -111,5 +111,7 @@ img.ph{max-width:100%;border-radius:8px;border:1px solid var(--line)}
 <script src="core.js"></script>
 <script src="app.js"></script>
 <script src="inv.js"></script>
+<script src="sync.js"></script>
+<script type="module" src="cloud.js"></script>
 </body>
 </html>
