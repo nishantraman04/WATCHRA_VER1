@@ -2,7 +2,7 @@
 
 **Wearable Assessment and Tracking for Clinical flare prediction at Home in Rheumatoid Arthritis.**
 
-Phase 1 prototype, version 2.0.3. A study app that runs in Chrome on an Android phone.
+Phase 1 prototype, version 2.0.4. A study app that runs in Chrome on an Android phone.
 Participants and the study team sign in with an email ID. Entries are saved on the phone first and
 copied to the study database (Google Firebase) when there is internet. A demonstration version
 works on one phone alone and sends nothing.
@@ -26,6 +26,15 @@ It has not yet been tested on patients.
 - Hand photographs are copied to the server with the other entries, one document for each photograph. The study team
   downloads them for one participant or for all. A photograph above the size of one document (1 MiB) is reduced for the server copy.
 - Storage: the free Firebase plan holds 1 GiB. A hand photograph takes about 0.3 to 0.7 MB, so the photographs decide how long the free plan lasts.
+
+## Where the data are
+
+Sign in under *Study team* (on a phone or, more convenient for analysis, in Chrome on a computer at the same address).
+The study team screen has two tabs, the same for every approved member of the team:
+
+- **Accounts**: approval of admins (owner only), the patient-enrolment switch (owner only), and enrolment of registered accounts.
+- **Patient data**: the Excel workbook of all participants, the hand photographs of all participants, and for each
+  participant an *Excel* button (that participant's workbook) and an *Open* button (the record on screen).
 
 ## What it does
 

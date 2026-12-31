@@ -1,4 +1,4 @@
-WATCH-RA app, version 2.0.3 (Phase 1 prototype)
+WATCH-RA app, version 2.0.4 (Phase 1 prototype)
 ================================================
 
 What this folder is
@@ -59,6 +59,11 @@ Investigator > Output > Download the Excel workbook. Sheets:
   Correlations   Phase 1 correlations
 The backup (.json) holds everything, photos included. Backups of several patients can be pooled
 on one phone or computer: Output > Pooled analysis.
+
+Changes in version 2.0.4
+------------------------
+- The study team screen has a "Patient data" tab, open to every approved member of the team: the Excel workbook of
+  all participants, the hand photographs, and for each participant an Excel button and the record on screen.
 
 Changes in version 2.0.3
 ------------------------

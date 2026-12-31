@@ -183,7 +183,7 @@
       var N = WR.stateFromDocs(d, emptyState());
       N.cloud = { uid: uid, email: email, role: 'remote', kind: (d.root || {}).kind || 'volunteer', sync: adminHashes(WR.cloudDocs(N)) };
       N.settings.clientId = deviceClientId();
-      APP.remote = { uid: uid, email: email }; APP.S = N; go('inv');
+      C.tab = 'data'; APP.remote = { uid: uid, email: email }; APP.S = N; go('inv');
     }).catch(function (e) { toast(nice(e)); });
   }
   function pushAdmin() {
@@ -208,7 +208,7 @@
     var S = APP.S, uid = S.cloud.uid;
     return pushAdmin().then(function () {
       return first ? B().update('users/' + uid, { status: 'enrolled', studyId: S.profile.studyId, kind: S.cloud.kind, enrolledBy: C.user.email, enrolledAt: Date.now() }) : null;
-    }).then(function () { toast(first ? 'Participant enrolled' : 'Saved on the study server'); C.users = null; go('inv'); }, function (e) { ask('Not saved', nice(e)); });
+    }).then(function () { toast(first ? 'Participant enrolled' : 'Saved on the study server'); C.users = null; C.tab = 'data'; go('inv'); }, function (e) { ask('Not saved', nice(e)); });
   };
   APP.closeRemote = closeRemote;
 
@@ -287,7 +287,13 @@
     var out = [APP.header('Study team'), C.lastError ? el('div', { class: 'banner', text: C.lastError }) : null,
       el('div', { class: 'card' }, el('div', { class: 'row' }, el('h3', { text: u.email }), el('span', { class: 'pill ' + (C.owner ? 'warn' : 'good'), text: C.owner ? 'Study owner' : 'Admin' })),
         el('div', { class: 'rowgap' }, el('button', { class: 'btn ghost small', type: 'button', id: 'ad-refresh', onclick: function () { C.users = null; C.lastError = ''; rerender(); } }, 'Refresh'), signOutBtn()))];
-    if (C.owner) {
+    /* Two tabs for every member of the study team: accounts and enrolment, and the data of the participants. */
+    var tab = C.tab === 'data' ? 'data' : 'accounts';
+    function tabBtn(id, key, label) { return el('button', { class: 'btn' + (tab === key ? '' : ' ghost'), type: 'button', id: id, 'aria-pressed': tab === key ? 'true' : 'false', onclick: function () { C.tab = key; rerender(); } }, label); }
+    out.push(el('div', { class: 'rowgap', id: 'ad-tabs' },
+      tabBtn('tab-accounts', 'accounts', 'Accounts' + (reg.length + (C.owner ? waiting.length : 0) ? ' (' + (reg.length + (C.owner ? waiting.length : 0)) + ' waiting)' : '')),
+      tabBtn('tab-data', 'data', 'Patient data' + (enr.length ? ' (' + enr.length + ')' : ''))));
+    if (C.owner && tab === 'accounts') {
       out.push(el('div', { class: 'card', id: 'ad-owner' }, el('h2', { text: 'Admins waiting for your approval' }),
         waiting.length ? waiting.map(function (x) {
           return el('div', { class: 'stack', style: 'gap:6px;border-top:1px solid var(--line);padding-top:10px' }, el('div', { style: 'font-weight:700;word-break:break-all', text: x.email }),
@@ -304,29 +310,42 @@
           });
         } }, C.patientOpen ? 'Lock it' : 'Open it')));
     }
-    out.push(el('div', { class: 'card', id: 'ad-reg' }, el('h2', { text: 'Registered, not yet enrolled' }),
+    if (tab === 'accounts') out.push(el('div', { class: 'card', id: 'ad-reg' }, el('h2', { text: 'Registered, not yet enrolled' }),
       reg.length ? reg.map(function (x) { return el('div', { class: 'row', style: 'border-top:1px solid var(--line);padding-top:10px' }, el('span', { style: 'word-break:break-all', text: x.email }), el('button', { class: 'btn small', type: 'button', 'data-enrol': x.email, onclick: function () { go('admin-enrol', x); } }, 'Enrol')); }) : el('p', { class: 'sub', text: 'None.' })));
-    out.push(el('div', { class: 'card', id: 'ad-enr' }, el('h2', { text: 'Enrolled participants' }),
-      enr.length ? enr.map(function (x) {
-        return el('div', { class: 'row', style: 'border-top:1px solid var(--line);padding-top:10px' }, el('div', null, el('div', { style: 'font-weight:700', text: x.studyId + (x.kind === 'volunteer' ? ' (volunteer)' : '') }), el('div', { class: 'sub', style: 'word-break:break-all', text: x.email })),
-          el('button', { class: 'btn small', type: 'button', 'data-open': x.studyId, onclick: function (e) { e.target.disabled = true; openParticipant(x.uid, x.email); } }, 'Open'));
-      }) : el('p', { class: 'sub', text: 'None.' }),
-      enr.length ? el('button', { class: 'btn ghost', type: 'button', id: 'ad-pool', onclick: function (e) {
-        e.target.disabled = true; toast('Reading all participants from the server');
-        Promise.all(enr.map(function (x) { return loadAll(x.uid, true).then(function (d) { var N = WR.stateFromDocs(d, emptyState()); N.cloud = { kind: (d.root || {}).kind }; return N; }); })).then(function (states) {
-          states = states.filter(function (s) { return s.profile && s.profile.enrolDate; });
-          APP.saveFile('WATCH-RA_all_participants_' + APP.today() + '.xlsx', APP._buildWorkbook(states, APP.today()), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); e.target.disabled = false;
-        }, function (er) { e.target.disabled = false; toast(nice(er)); });
-      } }, 'Download one workbook of all participants') : null,
-      enr.length ? el('button', { class: 'btn ghost', type: 'button', id: 'ad-photos', onclick: function (e) {
-        e.target.disabled = true; toast('Reading the hand photographs from the server');
-        var files = [], p = Promise.resolve();
-        enr.forEach(function (x) { p = p.then(function () { return serverPhotos(x.uid); }).then(function (ph) { Object.keys(ph).sort().forEach(function (k) { files.push({ name: x.studyId + '_' + k + '.jpg', data: APP._dataUrlBytes(ph[k]) }); }); }); });
-        p.then(function () {
-          e.target.disabled = false; if (!files.length) { toast('No hand photographs on the server yet'); return; }
-          APP.saveFile('WATCH-RA_hand_photos_' + APP.today() + '.zip', WR.zipStore(files), 'application/zip');
-        }, function (er) { e.target.disabled = false; toast(nice(er)); });
-      } }, 'Download the hand photographs of all participants') : null));
+    if (tab === 'data') {
+      var XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      var readOne = function (x) { return loadAll(x.uid, true).then(function (d) { var N = WR.stateFromDocs(d, emptyState()); N.cloud = { kind: (d.root || {}).kind }; return N; }); };
+      var busy = function (e, on) { e.target.disabled = on; };
+      out.push(el('div', { class: 'card', id: 'ad-all' }, el('h2', { text: 'All participants' }),
+        el('p', { class: 'sub', text: 'One Excel workbook with every enrolled participant: profile, daily and weekly entries, clinic visits, task sessions, band read-outs and the correlations. The file goes to the Downloads folder of this device.' }),
+        enr.length ? el('button', { class: 'btn', type: 'button', id: 'ad-pool', onclick: function (e) {
+          busy(e, true); toast('Reading all participants from the server');
+          Promise.all(enr.map(readOne)).then(function (states) {
+            states = states.filter(function (st) { return st.profile && st.profile.enrolDate; });
+            APP.saveFile('WATCH-RA_all_participants_' + APP.today() + '.xlsx', APP._buildWorkbook(states, APP.today()), XLSX); busy(e, false);
+          }, function (er) { busy(e, false); toast(nice(er)); });
+        } }, 'Download the Excel workbook of all participants') : el('p', { class: 'sub', text: 'No participant is enrolled yet. Enrol one under "Accounts".' }),
+        enr.length ? el('button', { class: 'btn ghost', type: 'button', id: 'ad-photos', onclick: function (e) {
+          busy(e, true); toast('Reading the hand photographs from the server');
+          var files = [], p = Promise.resolve();
+          enr.forEach(function (x) { p = p.then(function () { return serverPhotos(x.uid); }).then(function (ph) { Object.keys(ph).sort().forEach(function (k) { files.push({ name: x.studyId + '_' + k + '.jpg', data: APP._dataUrlBytes(ph[k]) }); }); }); });
+          p.then(function () {
+            busy(e, false); if (!files.length) { toast('No hand photographs on the server yet'); return; }
+            APP.saveFile('WATCH-RA_hand_photos_' + APP.today() + '.zip', WR.zipStore(files), 'application/zip');
+          }, function (er) { busy(e, false); toast(nice(er)); });
+        } }, 'Download the hand photographs of all participants') : null));
+      out.push(el('div', { class: 'card', id: 'ad-enr' }, el('h2', { text: 'Each participant' }),
+        el('p', { class: 'sub', text: '"Excel" downloads the workbook of that participant. "Open" shows the record: completeness, clinic visits, band data, charts and the hand photographs.' }),
+        enr.length ? enr.slice().sort(function (a, b) { return (a.studyId || '') < (b.studyId || '') ? -1 : 1; }).map(function (x) {
+          return el('div', { class: 'stack', style: 'gap:8px;border-top:1px solid var(--line);padding-top:10px' },
+            el('div', null, el('div', { style: 'font-weight:700', text: x.studyId + (x.kind === 'volunteer' ? ' (volunteer)' : '') }), el('div', { class: 'sub', style: 'overflow-wrap:anywhere', text: x.email + (x.enrolledAt ? ' \u00B7 enrolled ' + APP.fmtDate(WR.ymd(new Date(x.enrolledAt))) : '') })),
+            el('div', { class: 'rowgap' },
+              el('button', { class: 'btn small', type: 'button', 'data-open': x.studyId, onclick: function (e) { busy(e, true); openParticipant(x.uid, x.email); } }, 'Open'),
+              el('button', { class: 'btn ghost small', type: 'button', 'data-xlsx': x.studyId, onclick: function (e) {
+                busy(e, true); readOne(x).then(function (st) { APP.saveFile('WATCH-RA_' + x.studyId + '_' + APP.today() + '.xlsx', APP._buildWorkbook([st], APP.today()), XLSX); busy(e, false); }, function (er) { busy(e, false); toast(nice(er)); });
+              } }, 'Excel')));
+        }) : el('p', { class: 'sub', text: 'None.' })));
+    }
     return out;
   }
   function vEnrol(x) {

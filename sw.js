@@ -1,7 +1,7 @@
 /* WATCH-RA offline copy. The app's files are kept on the phone so that it opens without internet.
    With internet, every file is taken fresh from the site, so a new release shows at the next opening
    and nobody has to clear anything. Without internet, or when the site is slow, the stored copy is used. */
-var CACHE = 'watchra-2.0.3';
+var CACHE = 'watchra-2.0.4';
 var FILES = ['./', 'index.html', 'core.js', 'app.js', 'inv.js', 'sync.js', 'cloud.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 var WAIT_MS = 4000;   /* how long to wait for the site before the stored copy is shown */
 self.addEventListener('install', function (e) {
