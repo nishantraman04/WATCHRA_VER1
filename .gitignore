@@ -7,3 +7,4 @@ tests/ui_backup.json
 tests/ui_photos.zip
 tests/ui_reminders.ics
 tests/band_api_sample.json
+tests/cloud_all.xlsx

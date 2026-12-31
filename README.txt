@@ -1,10 +1,13 @@
-WATCH-RA app, version 1.1.0 (Phase 1 prototype)
+WATCH-RA app, version 2.0.0 (Phase 1 prototype)
 ================================================
 
 What this folder is
 -------------------
-A complete app that runs in Chrome on an Android phone. It has no server part.
-All study data stay on the phone until the investigator downloads them.
+An app that runs in Chrome on an Android phone. Participants and the study team sign in with an
+email ID; entries are saved on the phone first and copied to the study database (Google Firebase).
+The demonstration version (first screen, third choice) works on one phone alone, behind a PIN, and
+sends nothing: sections below that speak of "the investigator" and the PIN describe that version.
+Accounts, approval of admins, enrolment and the server set-up are described in README.md.
 
 Files
   index.html              the page
@@ -57,6 +60,13 @@ Investigator > Output > Download the Excel workbook. Sheets:
 The backup (.json) holds everything, photos included. Backups of several patients can be pooled
 on one phone or computer: Output > Pooled analysis.
 
+Changes in version 2.0.0
+------------------------
+- Three ways in: participant (email ID), study team (email ID, approved by the study owner), demonstration (PIN, this phone only).
+- Entries of a participant are copied to the study database. The study team opens a participant from any phone or computer.
+- Enrolment of patients is locked until the study owner opens it after IEC clearance. Volunteers can be enrolled before that.
+- Hand photographs are not copied to the server. They stay on the participant's phone.
+
 Changes in version 1.1.0
 ------------------------
 - Hand photographs are taken one hand at a time, so the patient needs no helper.
@@ -73,5 +83,6 @@ D. Limits of this version
 
 Testing
 -------
-tests/core_test.js   25 checks of the calculations (Spearman and t-distribution against SciPy, DAS28-CRP, band read-outs)
+tests/core_test.js   28 checks of the calculations (Spearman and t-distribution against SciPy, DAS28-CRP, band read-outs)
 tests/ui_test.js     full run in a phone-sized Chrome: enrolment, task, weekly report, visit, band import and pull, workbook
+tests/cloud_test.js  accounts, approval, enrolment and the server copy, against a stand-in for Firebase (not the real project)

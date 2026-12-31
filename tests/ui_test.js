@@ -23,7 +23,9 @@ const log = (...a) => console.log(...a);
   const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, acceptDownloads: true, timezoneId: 'Asia/Kolkata', locale: 'en-IN' });
   const page = await ctx.newPage();
   const errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
-  await page.goto(URL0); await page.waitForSelector('#btnEnrol');
+  // The server link is not part of this run: the Firebase modules are answered by the test stand-ins and nobody signs in.
+  await ctx.route('https://www.gstatic.com/firebasejs/**', r => r.fulfill({ status: 200, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: fs.readFileSync(path.join(__dirname, 'fake_firebase', r.request().url().split('/').pop()), 'utf8') }));
+  await page.goto(URL0); await page.click('#w-demo'); await page.waitForSelector('#btnEnrol');
   await page.screenshot({ path: OUT + '/01_welcome.png' });
 
   // ---- enrol
@@ -198,14 +200,14 @@ const log = (...a) => console.log(...a);
   await page.reload(); await page.waitForSelector('#card-am.done'); assert.equal((await page.evaluate(() => APP.S.sessions.length)), 2);
   log('ok   data survive a reload');
   await page.click('#btnInv'); await pin(); await page.click('#m-guide'); await page.screenshot({ path: OUT + '/22_guide.png', fullPage: true });
-  await page.click('.top .btn'); await page.click('#m-settings'); await page.click('#s-erase'); await page.click('#modal .btn.danger'); await page.click('#modal .btn.danger'); await page.waitForSelector('#btnDemo');
+  await page.click('.top .btn'); await page.click('#m-settings'); await page.click('#s-erase'); await page.click('#modal .btn.danger'); await page.click('#modal .btn.danger'); await page.click('#w-demo'); await page.waitForSelector('#btnDemo');
   assert.equal(await page.evaluate(() => localStorage.getItem('watchra.v1')), null);
   // restore from the backup just made
   const [ch2] = await Promise.all([page.waitForEvent('filechooser'), page.click('text=Restore from a backup file')]); await ch2.setFiles(bk); await page.waitForSelector('#card-am');
   assert.equal((await page.evaluate(() => APP.S.weekly.length)), 1); log('ok   erase, then restore from the backup file');
 
   // ---- demonstration mode (made-up data, clearly marked)
-  await page.evaluate(() => { localStorage.clear(); }); await page.reload(); await page.click('#btnDemo'); await page.waitForSelector('.banner');
+  await page.evaluate(() => { localStorage.clear(); }); await page.reload(); await page.click('#w-demo'); await page.click('#btnDemo'); await page.waitForSelector('.banner');
   await page.screenshot({ path: OUT + '/30_demo_home.png' });
   await page.click('#btnInv'); await page.waitForSelector('#m-output'); await page.click('#m-output'); await page.waitForSelector('#tblCorr');
   await page.screenshot({ path: OUT + '/31_demo_output.png', fullPage: true });

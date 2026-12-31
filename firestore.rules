@@ -1,0 +1,69 @@
+// WATCH-RA: access rules of the study database (Cloud Firestore).
+// Paste this text in the Firebase console: Firestore Database > Rules > Publish.
+// Replace OWNER_EMAIL below with the email ID of the study owner. Only that account can approve admins.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isSelf(uid) { return signedIn() && request.auth.uid == uid; }
+    function verified() { return signedIn() && request.auth.token.email_verified == true; }
+    // The study owner: one fixed email ID, confirmed by the sign-in provider.
+    function isOwner() { return verified() && request.auth.token.email == 'OWNER_EMAIL'; }
+    function myAccount() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    // Study team: the owner, or an account the owner has approved.
+    function isAdmin() { return isOwner() || (verified() && myAccount().role == 'admin' && myAccount().status == 'approved'); }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function patientsOpen() { return get(/databases/$(database)/documents/config/study).data.patientEnrolment == true; }
+    function enrolled(uid) { return exists(/databases/$(database)/documents/participants/$(uid)); }
+
+    // Accounts. The email ID is kept here and nowhere else.
+    match /users/{uid} {
+      allow read: if isSelf(uid) || isAdmin();
+      // A person makes only their own account, as a participant or as an admin awaiting approval.
+      allow create: if isSelf(uid)
+        && request.resource.data.keys().hasOnly(['email', 'name', 'role', 'status', 'createdAt'])
+        && request.resource.data.email == request.auth.token.email
+        && ((request.resource.data.role == 'participant' && request.resource.data.status == 'registered')
+         || (request.resource.data.role == 'admin' && request.resource.data.status == 'pending'));
+      // Only the owner approves or rejects admins. Admins may mark a participant as enrolled.
+      allow update: if isOwner()
+        || (isAdmin() && resource.data.role == 'participant'
+            && changed().hasOnly(['status', 'studyId', 'kind', 'enrolledBy', 'enrolledAt'])
+            && request.resource.data.status == 'enrolled'
+            && (request.resource.data.kind == 'volunteer' || (request.resource.data.kind == 'patient' && patientsOpen())));
+      allow delete: if isOwner();
+    }
+
+    // Study switches. Everyone signed in may read them; only the owner changes them.
+    match /config/{name} {
+      allow read: if signedIn();
+      allow write: if isOwner();
+    }
+    // Readable by the owner alone. The app uses it to recognise the owner.
+    match /ownerProbe/{name} {
+      allow read: if isOwner();
+      allow write: if false;
+    }
+
+    // One participant. Written by the study team: study ID, kind, profile, study settings.
+    match /participants/{uid} {
+      allow read: if isSelf(uid) || isAdmin();
+      allow create: if isAdmin()
+        && (request.resource.data.kind == 'volunteer' || (request.resource.data.kind == 'patient' && patientsOpen()));
+      // A participant already enrolled can be edited while patient enrolment is locked; a volunteer cannot be turned into a patient.
+      allow update: if isAdmin()
+        && (request.resource.data.kind == resource.data.kind
+            || request.resource.data.kind == 'volunteer' || (request.resource.data.kind == 'patient' && patientsOpen()));
+      allow delete: if isOwner();
+
+      // Written by the participant: own state, the entries of each day, the weekly reports.
+      match /own/{name}    { allow read: if isSelf(uid) || isAdmin(); allow write: if isSelf(uid) && enrolled(uid); }
+      match /days/{date}   { allow read: if isSelf(uid) || isAdmin(); allow write: if isSelf(uid) && enrolled(uid); }
+      match /weekly/{id}   { allow read: if isSelf(uid) || isAdmin(); allow write: if isSelf(uid) && enrolled(uid); }
+      // Written by the study team and not shown to the participant: clinic visits and band data.
+      match /visits/{date} { allow read, write: if isAdmin(); }
+      match /band/{date}   { allow read, write: if isAdmin(); }
+    }
+  }
+}

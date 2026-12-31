@@ -105,13 +105,13 @@
   ];
 
   function backInv() { go('inv'); }
-  function page(title, back, kids) { return [APP.header(title, back), APP.demoBanner()].concat(kids); }
+  function page(title, back, kids) { return [APP.header(title, back), APP.demoBanner(), APP.remote ? el('div', { class: 'note', id: 'remoteNote', text: 'Server copy of ' + ((APP.S.profile || {}).studyId || 'a new participant') + '. Changes are saved on the study server.' }) : null].concat(kids); }
 
   /* ------------------------------------------------------------ investigator menu */
   function vInv() {
     var S = APP.S, p = S.profile, t = APP.today(), n = completeness();
     function item(label, sub, view, id) { return el('button', { class: 'card', type: 'button', id: id, style: 'text-align:left;cursor:pointer;width:100%', onclick: function () { go(view); } }, el('h2', { text: label }), el('p', { class: 'sub', text: sub })); }
-    return page('Investigator', function () { go('home'); }, [
+    return page(APP.remote ? 'Participant' : 'Investigator', function () { if (APP.remote) APP.closeRemote(); else go('home'); }, [
       el('div', { class: 'card' }, el('h3', { text: p.studyId + ', study day ' + (WR.daysBetween(p.enrolDate, t) + 1) }),
         el('div', { class: 'scroll' }, el('table', { class: 't', id: 'tblComplete' },
           el('tr', null, el('th', { text: 'Item' }), el('th', { text: 'Done' }), el('th', { text: 'Expected' })),
@@ -120,12 +120,12 @@
           el('tr', null, el('td', { text: 'Weekly reports' }), el('td', { text: n.weekly }), el('td', { text: n.weeklyExp })),
           el('tr', null, el('td', { text: 'Days with band data' }), el('td', { text: n.band }), el('td', { text: n.days })),
           el('tr', null, el('td', { text: 'Clinic visits' }), el('td', { text: n.visits }), el('td', { text: '' })))),
-        S.settings.pxPerMm ? null : el('div', { class: 'banner', text: 'Screen size is not set. Set it before the first study session.' })),
+        S.settings.pxPerMm ? null : el('div', { class: 'banner', text: APP.remote ? 'The participant has not yet set the screen size on the phone.' : 'Screen size is not set. Set it before the first study session.' })),
       item('Clinic visit', 'Joint counts, CRP and patient global. DAS28-CRP is calculated.', 'inv-visit', 'm-visit'),
       item('Band data', 'Link the Fitbit data and see the daily read-outs.', 'inv-band', 'm-band'),
       item('Output', 'Phase 1 correlations, Excel workbook, backup and photos.', 'inv-output', 'm-output'),
       item('Patient profile', 'Enrolment details.', 'inv-profile', 'm-profile'),
-      item('Screen size', S.settings.pxPerMm ? 'Set: ' + S.settings.pxPerMm.toFixed(2) + ' pixels per mm.' : 'Not set.', 'inv-calib', 'm-calib'),
+      APP.remote ? null : item('Screen size', S.settings.pxPerMm ? 'Set: ' + S.settings.pxPerMm.toFixed(2) + ' pixels per mm.' : 'Not set.', 'inv-calib', 'm-calib'),
       item('Settings', 'Task windows, thresholds, reminders, PIN, erase.', 'inv-settings', 'm-settings'),
       item('Guide', 'Set-up steps and the checklist for a patient test.', 'inv-guide', 'm-guide')]);
   }
@@ -141,16 +141,22 @@
   /* ------------------------------------------------------------ profile */
   function vProfile(arg) {
     var S = APP.S, first = arg && arg.first, p = Object.assign({ enrolDate: APP.today(), consentDate: '', weeklyDay: null, folicDays: [], offDays: [], handConditions: [], usualWake: '06:00' }, S.profile || {});
-    return page(first ? 'Enrol a patient' : 'Patient profile', first ? function () { APP.S = null; go('welcome'); } : backInv, [
+    /* A volunteer who only tests the app has no rheumatoid arthritis: the two study-entry fields are optional. */
+    var volunteer = !!(S.cloud && S.cloud.kind === 'volunteer');
+    var defs = volunteer ? PROFILE.map(function (d) { return d.k === 'enrich' || d.k === 'consentDate' ? Object.assign({}, d, { req: false }) : d; }) : PROFILE;
+    return page(first ? (APP.remote ? 'Enrol: profile' : 'Enrol a patient') : (APP.remote ? 'Profile' : 'Patient profile'), first ? function () { if (APP.remote) APP.closeRemote(); else { APP.S = null; go('welcome'); } } : backInv, [
       el('div', { class: 'note', text: 'Enter only what is on the case sheet. No name, address or service number is stored in this app.' }),
-      el('div', { class: 'card' }, PROFILE.map(function (d) { return field(d, p); })),
+      volunteer ? el('div', { class: 'note', id: 'volNote', text: 'Volunteer testing the app: the consent date and the flare criterion may be left blank. Volunteer records are marked in the workbook.' }) : null,
+      el('div', { class: 'card' }, defs.map(function (d) { return field(d, p); })),
       el('button', { class: 'btn', type: 'button', id: 'profileSave', onclick: function () {
-        var miss = missing(PROFILE, p);
+        var miss = missing(defs, p);
         if (miss.length) { toast('Fill in: ' + miss.join(', ')); return; }
         if (p.enrolDate > APP.today()) { toast('The enrolment date is in the future'); return; }
-        S.profile = p; APP.save(); toast('Saved');
+        S.profile = p;
+        if (APP.remote) { APP.afterRemoteProfile(first); return; }
+        APP.save(); toast('Saved');
         if (first) go('inv-calib', { first: true }); else go('inv');
-      } }, first ? 'Save and set the screen size' : 'Save')]);
+      } }, first ? (APP.remote ? 'Save and enrol' : 'Save and set the screen size') : 'Save')]);
   }
 
   /* ------------------------------------------------------------ screen size (pixels per mm) */
@@ -160,7 +166,7 @@
     var range = el('input', { type: 'range', id: 'calRange', min: 200, max: Math.max(520, window.innerWidth), step: 1, value: w, style: 'width:100%', oninput: function () { w = +range.value; draw(); } });
     function draw() { bar.style.width = w + 'px'; range.value = w; info.textContent = 'Bar: ' + w + ' pixels. Scale: ' + (w / CARD_MM).toFixed(2) + ' pixels per mm.'; }
     draw();
-    return page('Screen size', first ? null : backInv, [
+    return page('Screen size', first ? (S.cloud && S.settings.pxPerMm ? function () { go('home'); } : null) : backInv, [
       el('div', { class: 'card' }, el('p', { class: 'q', text: 'Match the bar to the short edge of a bank card' }),
         el('p', { class: 'sub', text: 'Hold any bank, ATM or PVC identity card upright against the screen, its short edge (53.98 mm) along the bar. Move the slider until the bar is exactly as long as the edge. The task then has the same size in millimetres on every phone.' })),
       el('div', { style: 'margin:0 -16px;background:#fff;padding:14px 0;border-top:1px solid #cfd8dc;border-bottom:1px solid #cfd8dc' }, bar),
@@ -457,7 +463,7 @@
           if ((p.folicDays || []).length) ev.push({ title: 'Folic acid today', hour: 9, minute: 0, byday: p.folicDays.map(function (d) { return by[+d]; }).join(','), startYmd: t, note: '' });
           APP.saveFile('WATCH-RA_reminders.ics', WR.buildIcs(ev), 'text/calendar');
         } }, 'Download the calendar file')),
-      el('div', { class: 'card' }, el('h3', { text: 'Security and data' }),
+      APP.remote ? null : el('div', { class: 'card' }, el('h3', { text: 'Security and data' }),
         el('button', { class: 'btn ghost', type: 'button', id: 's-pin', onclick: function () { APP.pinPad('New 4-digit PIN').then(function (a) { if (a == null) return; APP.pinPad('Enter the new PIN again').then(function (b) { if (b == null) return; if (a !== b) { toast('The two PINs did not match'); return; } APP.hashPin(a).then(function (h) { st.pinHash = h; APP.save(); toast('PIN changed'); }); }); }); } }, 'Change the investigator PIN'),
         el('button', { class: 'btn danger', type: 'button', id: 's-erase', onclick: function () {
           ask('Erase everything on this phone?', 'All data of ' + p.studyId + ' on this phone will be removed. Download the backup first. This cannot be undone.', [['Go back', false, 'ghost'], ['Erase', true, 'danger']]).then(function (y) {
@@ -466,7 +472,7 @@
             });
           });
         } }, 'Erase all data on this phone')),
-      el('p', { class: 'sub', text: 'WATCH-RA ' + WR.VERSION + '. Storage on this phone only. No server.' })]);
+      el('p', { class: 'sub', text: 'WATCH-RA ' + WR.VERSION + (APP.remote ? '. Server copy.' : '. Demonstration version: storage on this phone only.') })]);
   }
 
   /* ------------------------------------------------------------ guide */

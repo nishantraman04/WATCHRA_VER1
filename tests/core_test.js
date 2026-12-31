@@ -118,4 +118,22 @@ t('weekly rows: each hand photo is its own column; an old both-hands photo count
   assert.deepEqual(rows.map(r => [r.hand_photo_right, r.hand_photo_left]), [[1, 0], [1, 1], [0, 0]]); assert.equal('hand_photo' in rows[0], false);
 });
 t('dates', () => { assert.equal(WR.addDays('2026-12-31', 1), '2027-01-01'); assert.equal(WR.daysBetween('2026-12-29', '2027-01-05'), 7); assert.equal(WR.hhmm(370), '06:10'); assert.equal(WR.isHoliday('2027-01-26'), true); assert.equal(WR.weekday('2026-12-29'), 2); });
+t('server copy: a state split into documents and put together again gives the same tables', () => {
+  const st = WR.makeDemo('2026-12-31'), today = '2026-12-31'; st.cloud = { kind: 'patient' };
+  st.sessions[0].raw = { taps: [[1, 2, 3], [4, 5, 6]], strokes: [[[0, 1, 2]]], keys: [[10, '4']], target: '4821390576' };
+  const docs = JSON.parse(JSON.stringify(WR.cloudDocs(st)));
+  (function noNested(v, inArr) { if (Array.isArray(v)) { assert(!inArr, 'a list inside a list would be refused by the database'); v.forEach(x => noNested(x, true)); } else if (v && typeof v === 'object') Object.values(v).forEach(x => noNested(x, false)); })(docs, false);
+  assert(Object.values(docs.days).every(d => JSON.stringify(d).length < 900000));
+  assert.equal(docs.root.kind, 'patient'); assert.equal('pxPerMm' in docs.root.settings, false); assert.equal('pinHash' in docs.root.settings, false); assert.equal(JSON.stringify(docs).includes('clientId'), false);
+  const blank = { v: 1, demo: false, settings: { wmtThreshold: 10 }, profile: null, sessions: [], daily: {}, weekly: [], medlog: {}, visits: [], band: { days: {} }, stars: 0 };
+  const back = WR.stateFromDocs(docs, blank);
+  assert.deepEqual(back.sessions[0].raw, st.sessions[0].raw);
+  assert.deepEqual(WR.dailyRows(back, today), WR.dailyRows(st, today)); assert.deepEqual(WR.weeklyRows(back), WR.weeklyRows(st)); assert.deepEqual(WR.visitRows(back), WR.visitRows(st));
+});
+t('server copy: a change in one day changes the fingerprint of that day only', () => {
+  const st = WR.makeDemo('2026-12-31'), a = WR.cloudDocs(st), d = Object.keys(a.days)[3];
+  st.daily[d] = Object.assign({}, st.daily[d], { ems: 6 }); const b = WR.cloudDocs(st);
+  const diff = Object.keys(b.days).filter(k => WR.hash(a.days[k]) !== WR.hash(b.days[k]));
+  assert.deepEqual(diff, [d]); assert.equal(WR.hash(a.root), WR.hash(b.root));
+});
 console.log(ok + ' passed');

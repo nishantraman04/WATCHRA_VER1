@@ -1,4 +1,4 @@
-/* WATCH-RA core logic, version 1.1.0
+/* WATCH-RA core logic, version 2.0.0
    Pure functions only: no screen, no storage. The same file runs in the phone browser
    (window.WR) and in Node for testing (module.exports).
    Thresholds marked OPERATIONAL are the investigators' own definitions and are to be
@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   var WR = {};
-  WR.VERSION = '1.1.0';
+  WR.VERSION = '2.0.0';
 
   /* ---------------------------------------------------------------- dates */
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -625,6 +625,56 @@
     ['Visits', 'flare_clinician', 'Glucocorticoid rescue or DMARD change directed by the clinician', '1 = yes, 0 = no'],
     ['Visits', '..._mean7', 'Mean of the daily variable over the 7 days ending on the visit date', 'same unit']
   ];
+
+  /* ---------------------------------------------------------------- study server: how one participant's data are split into documents
+     Each document has one kind of writer, so that the server rules stay simple:
+       participants/{uid}                 written by admins:      study ID, kind, profile, study settings
+       participants/{uid}/own/state       written by participant: stars, screen scale, app version
+       participants/{uid}/days/{date}     written by participant: task sessions, stiffness report, medicine log of that day
+       participants/{uid}/weekly/{id}     written by participant: weekly report
+       participants/{uid}/visits/{date}   written by admins:      clinic visit
+       participants/{uid}/band/{date}     written by admins:      band data of that day
+     The email ID is kept only in users/{uid}, never in these documents. */
+  WR.ADMIN_SETTINGS = ['wmtThreshold', 'amFrom', 'amTo', 'pmFrom', 'pmTo', 'askStiffness', 'askWake', 'anyTime', 'holidays'];
+  function clean(o) { return JSON.parse(JSON.stringify(o)); } /* drops undefined, which the server refuses */
+  WR.hash = function (o) { var s = JSON.stringify(o), h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + '.' + s.length; };
+  WR.cloudDocs = function (S) {
+    var out = { root: null, own: null, days: {}, weekly: {}, visits: {}, band: {} }, st = S.settings || {}, adm = {};
+    WR.ADMIN_SETTINGS.forEach(function (k) { if (st[k] !== undefined) adm[k] = st[k]; });
+    out.root = clean({ studyId: (S.profile || {}).studyId || '', kind: (S.cloud || {}).kind || 'volunteer', profile: S.profile || null, settings: adm });
+    out.own = clean({ stars: S.stars || 0, pxPerMm: st.pxPerMm || null, appVersion: WR.VERSION });
+    function day(d) { return out.days[d] || (out.days[d] = { sessions: [], daily: null, medlog: null }); }
+    (S.sessions || []).forEach(function (s) {
+      var c = clean(s); if (c.raw) { c.rawJson = JSON.stringify(c.raw); delete c.raw; } /* the server does not store lists inside lists */
+      day(s.date).sessions.push(c);
+    });
+    Object.keys(S.daily || {}).forEach(function (d) { day(d).daily = clean(S.daily[d]); });
+    Object.keys(S.medlog || {}).forEach(function (d) { day(d).medlog = clean(S.medlog[d]); });
+    var seen = {};
+    (S.weekly || []).forEach(function (w) { seen[w.date] = (seen[w.date] || 0) + 1; out.weekly[w.date + (seen[w.date] > 1 ? '_' + seen[w.date] : '')] = clean(w); });
+    (S.visits || []).forEach(function (v) { out.visits[v.date] = clean(v); });
+    Object.keys((S.band || {}).days || {}).forEach(function (d) { out.band[d] = clean(S.band.days[d]); });
+    return out;
+  };
+  /* The reverse: documents read from the server become one state. `blank` is an empty state from the app. */
+  WR.stateFromDocs = function (d, blank) {
+    var S = blank, root = d.root || {}, own = d.own || {}, k;
+    S.profile = root.profile || null;
+    for (k in (root.settings || {})) S.settings[k] = root.settings[k];
+    if (own.pxPerMm) S.settings.pxPerMm = own.pxPerMm;
+    S.stars = own.stars || 0;
+    Object.keys(d.days || {}).sort().forEach(function (date) {
+      var x = d.days[date];
+      (x.sessions || []).forEach(function (s) { var c = clean(s); if (c.rawJson) { try { c.raw = JSON.parse(c.rawJson); } catch (e) { /* kept as text */ } delete c.rawJson; } S.sessions.push(c); });
+      if (x.daily) S.daily[date] = x.daily;
+      if (x.medlog) S.medlog[date] = x.medlog;
+    });
+    Object.keys(d.weekly || {}).sort().forEach(function (id) { S.weekly.push(d.weekly[id]); });
+    Object.keys(d.visits || {}).sort().forEach(function (id) { S.visits.push(d.visits[id]); });
+    S.band = { days: {} };
+    Object.keys(d.band || {}).forEach(function (date) { var b = d.band[date]; if (!b.steps) b.steps = {}; if (!b.sleep) b.sleep = []; S.band.days[date] = b; });
+    return S;
+  };
 
   /* ---------------------------------------------------------------- demonstration data (never patient data) */
   function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
