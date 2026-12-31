@@ -1,4 +1,4 @@
-WATCH-RA app, version 2.0.1 (Phase 1 prototype)
+WATCH-RA app, version 2.0.2 (Phase 1 prototype)
 ================================================
 
 What this folder is
@@ -59,6 +59,12 @@ Investigator > Output > Download the Excel workbook. Sheets:
   Correlations   Phase 1 correlations
 The backup (.json) holds everything, photos included. Backups of several patients can be pooled
 on one phone or computer: Output > Pooled analysis.
+
+Changes in version 2.0.2
+------------------------
+- Sign-in with Google failed on a phone with "Database is closing/hidden". The cause was a fault in release 12.17 of the
+  Firebase library; the app now loads release 12.19.0.
+- The study owner lands on the owner screen whichever card is used to sign in.
 
 Changes in version 2.0.1
 ------------------------

@@ -1,7 +1,9 @@
 /* WATCH-RA study server link (Google Firebase: sign-in and Firestore database).
    This file is the only place that talks to Firebase. It offers a small set of calls as window.WRB,
    which sync.js uses. The app still opens and works on the phone when this file cannot load. */
-const VERSION = '12.17.1';
+/* Not 12.17.x: in those releases sign-in with the Google window fails on a phone with "Database is closing/hidden"
+   (firebase-js-sdk issue 10264). */
+const VERSION = '12.19.0';
 const BASE = 'https://www.gstatic.com/firebasejs/' + VERSION + '/';
 /* Public identifiers of the Firebase project. They are not secrets: access is decided by the server rules. */
 const firebaseConfig = {

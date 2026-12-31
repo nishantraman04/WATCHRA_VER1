@@ -51,21 +51,26 @@
       return B().signOut().then(function () { ask('Different account', 'This phone belongs to the account ' + S.cloud.email + '. Sign in with that email ID.'); });
     }
     return withTimeout(B().get('users/' + u.uid)).then(function (me) {
+      /* Is this the study owner? Only the owner can read the probe document; the server decides, not this page. */
+      return (u.emailVerified ? B().get('ownerProbe/check').then(function () { return true; }, function () { return false; }) : Promise.resolve(false)).then(function (own) { C.owner = own; return me; });
+    }).then(function (me) {
       if (me) return me;
-      if (!intended) return null;
-      me = { email: u.email, name: u.name || '', role: intended, status: intended === 'admin' ? 'pending' : 'registered', createdAt: Date.now() };
+      var role = C.owner ? 'admin' : intended;
+      if (!role) return null;
+      me = { email: u.email, name: u.name || '', role: role, status: role === 'admin' ? 'pending' : 'registered', createdAt: Date.now() };
       return B().set('users/' + u.uid, me).then(function () { return me; });
     }).then(function (me) {
       if (!me) { go('welcome'); return; }
       C.me = me; setIntent(null);
+      /* The owner always lands on the owner screen, whichever card was used to sign in. */
+      if (C.owner) {
+        if (me.role === 'admin' && me.status === 'approved') { go('admin'); return; }
+        me.role = 'admin'; me.status = 'approved';
+        return B().update('users/' + u.uid, { role: 'admin', status: 'approved' }).then(function () { go('admin'); });
+      }
       if (intended && me.role !== intended) toast('This email ID is registered as ' + (me.role === 'admin' ? 'study team' : 'participant') + '.');
       if (me.role === 'participant') return me.status === 'enrolled' ? enterParticipant() : go('p-wait');
-      /* study team: is this the owner? Only the owner can read the probe document. */
-      return B().get('ownerProbe/check').then(function () { return true; }, function () { return false; }).then(function (own) {
-        C.owner = own;
-        if (own && me.status !== 'approved') { me.status = 'approved'; return B().update('users/' + u.uid, { status: 'approved' }).then(function () { go('admin'); }); }
-        go(me.status === 'approved' ? 'admin' : 'a-wait');
-      });
+      go(me.status === 'approved' ? 'admin' : 'a-wait');
     }).catch(function (e) { C.lastError = nice(e); toast(C.lastError); rerender(); });
   }
 
