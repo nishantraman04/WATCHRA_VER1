@@ -48,11 +48,12 @@ async function load() {
     update(path, data) { return fsM.updateDoc(ref(path), data); },
     del(path) { return fsM.deleteDoc(ref(path)); },
     async list(collectionPath) { const q = await fsM.getDocs(fsM.collection(db, collectionPath)); const out = []; q.forEach(d => out.push({ id: d.id, data: d.data() })); return out; },
-    /* writes = [{path, data}]; sent in groups, each group all or nothing */
+    /* writes = [{path, data}]; sent in groups, each group all or nothing. The groups are small because the
+       server rules look up one or more documents for every write, and Firestore allows about 20 such look-ups in one group. */
     async batch(writes) {
-      for (let i = 0; i < writes.length; i += 300) {
+      for (let i = 0; i < writes.length; i += 5) {
         const b = fsM.writeBatch(db);
-        writes.slice(i, i + 300).forEach(w => b.set(ref(w.path), w.data));
+        writes.slice(i, i + 5).forEach(w => b.set(ref(w.path), w.data));
         await b.commit();
       }
     }
