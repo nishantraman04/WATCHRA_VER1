@@ -228,7 +228,8 @@ const log = (...a) => console.log(...a);
   await owner.click('#ad-lockBtn'); await owner.waitForSelector('#modal'); assert(/Ethics Committee/.test(await owner.textContent('#modal'))); await shot(owner, '14_owner_unlock');
   await owner.click('#modal .btn:not(.ghost)'); await owner.waitForFunction(() => document.getElementById('ad-lock').textContent === 'Open');
   assert.equal(srv.docs['config/study'].patientEnrolment, true); assert.equal(srv.docs['config/study'].changedBy, OWNER);
-  await admin.click('.top .btn'); await admin.waitForSelector('#m-visit'); await admin.click('.top .btn'); await admin.waitForSelector(`[data-enrol="${P2}"]`);
+  await admin.click('.top .btn'); await admin.waitForSelector('#m-visit'); await admin.click('.top .btn'); await admin.waitForSelector('#ad-enr');
+  assert.equal(await admin.locator(`[data-enrol="${P2}"]`).count(), 0, 'coming back from a participant shows the Patient data tab'); await admin.click('#tab-accounts'); await admin.waitForSelector(`[data-enrol="${P2}"]`);
   await admin.click(`[data-enrol="${P2}"]`); await admin.click('#en-kind-1'); assert.equal(await admin.inputValue('#en-id'), 'WR-001'); await admin.click('#en-go'); await admin.waitForSelector('#f-studyId');
   await admin.fill('#f-consentDate', today); await admin.fill('#f-age', '52'); await admin.selectOption('#f-sex', 'Female'); await admin.selectOption('#f-hand', 'Right'); await admin.selectOption('#f-enrich', { index: 1 });
   await admin.fill('#f-mtxDose', '15'); await admin.selectOption('#f-occupation', { index: 3 }); await admin.selectOption('#f-weeklyDay', '0');
@@ -237,11 +238,17 @@ const log = (...a) => console.log(...a);
   await admin.fill('#f-consentDate', today); await admin.click('#profileSave'); await admin.waitForSelector('#m-visit');
   assert.equal(srv.docs['participants/' + u2].kind, 'patient'); assert.equal(srv.docs['users/' + u2].kind, 'patient');
   await admin.click('.top .btn'); await admin.waitForSelector('#ad-pool'); await toastGone(admin); await shot(admin, '15_admin_enrolled');
+  // Patient data tab: open to every approved member of the study team, not only to the owner
+  assert(/Patient data \(2\)/.test(await admin.textContent('#tab-data'))); assert.equal(await admin.locator('#ad-owner').count(), 0);
+  const [dl1] = await Promise.all([admin.waitForEvent('download'), admin.click('[data-xlsx="V-001"]')]); const f1 = path.join(__dirname, 'cloud_one.xlsx'); await dl1.saveAs(f1);
+  assert.equal(dl1.suggestedFilename(), 'WATCH-RA_V-001_' + today + '.xlsx'); const one = fs.readFileSync(f1).toString('latin1');
+  assert(one.includes('xl/worksheets/sheet7.xml') && fs.statSync(f1).size > 4000, 'the workbook of one participant has its 7 sheets');
+  await owner.click('#ad-refresh'); await owner.click('#tab-data'); await owner.waitForSelector('[data-xlsx="WR-001"]');
   const [dl] = await Promise.all([admin.waitForEvent('download'), admin.click('#ad-pool')]); const f = path.join(__dirname, 'cloud_all.xlsx'); await dl.saveAs(f);
   assert(fs.statSync(f).size > 4000);
   const [dlz] = await Promise.all([admin.waitForEvent('download'), admin.click('#ad-photos')]); const fz = path.join(__dirname, 'cloud_all_photos.zip'); await dlz.saveAs(fz);
   const zip = fs.readFileSync(fz).toString('latin1'); assert(zip.includes('V-001_hand_R_' + today + '.jpg') && zip.includes('V-001_hand_L_' + today + '.jpg'));
-  log('ok   owner opens patient enrolment; admin enrols WR-001; one workbook and one photograph archive of all participants download');
+  log('ok   owner opens patient enrolment; admin enrols WR-001; Patient data tab gives the workbook of one participant, of all, and the photograph archive, to admin and owner alike');
 
   // ---- the stand-alone demonstration never touches the server
   const demo = await phone('demo'); const before = srv.log.length;
