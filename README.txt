@@ -1,4 +1,4 @@
-WATCH-RA app, version 2.0.2 (Phase 1 prototype)
+WATCH-RA app, version 2.0.3 (Phase 1 prototype)
 ================================================
 
 What this folder is
@@ -59,6 +59,11 @@ Investigator > Output > Download the Excel workbook. Sheets:
   Correlations   Phase 1 correlations
 The backup (.json) holds everything, photos included. Backups of several patients can be pooled
 on one phone or computer: Output > Pooled analysis.
+
+Changes in version 2.0.3
+------------------------
+- The demonstration with made-up data has a button on its home screen to go back to the first screen.
+  A real record entered behind the PIN is still removed only from Settings, behind the PIN.
 
 Changes in version 2.0.2
 ------------------------

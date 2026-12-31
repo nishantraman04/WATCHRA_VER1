@@ -210,7 +210,14 @@
         el('button', { class: 'btn ghost', type: 'button', id: 'btnPractice', onclick: function () { APP.runTask('practice'); } }, 'Practise the task'),
         weeklyDue() ? null : el('button', { class: 'btn ghost', type: 'button', id: 'btnFlare', onclick: function () { go('weekly', { flare: 1 }); } }, 'I think I am having a flare')),
       S.cloud ? [APP.cloudHomeNote ? APP.cloudHomeNote() : null, el('button', { class: 'link', type: 'button', id: 'btnAccount', onclick: function () { go('account'); } }, 'Account')]
-        : el('button', { class: 'link', type: 'button', id: 'btnInv', onclick: function () { APP.openInv(); } }, 'For the investigator')];
+        : el('button', { class: 'link', type: 'button', id: 'btnInv', onclick: function () { APP.openInv(); } }, 'For the investigator'),
+      /* Demonstration data is made by the app, so it can be left with one tap. A real record on this phone is removed only behind the PIN. */
+      S.demo && !S.cloud ? el('button', { class: 'btn ghost', type: 'button', id: 'btnLeaveDemo', onclick: function () {
+        ask('Leave the demonstration?', 'The demonstration data on this phone will be removed and the first screen will open.', [['Stay', false, 'ghost'], ['Leave', true, '']]).then(function (y) {
+          if (!y) return; try { localStorage.removeItem(KEY); } catch (e) { /* nothing stored */ }
+          photoClear().then(function () { APP.S = null; go('welcome'); });
+        });
+      } }, 'Leave the demonstration (back to the first screen)') : null];
   }
   function mtxSkip(t) {
     var reasons = ['Forgot', 'Felt unwell', 'Side effects', 'Tablets finished', 'Doctor advised', 'Other'];

@@ -1,4 +1,4 @@
-/* WATCH-RA core logic, version 2.0.2
+/* WATCH-RA core logic, version 2.0.3
    Pure functions only: no screen, no storage. The same file runs in the phone browser
    (window.WR) and in Node for testing (module.exports).
    Thresholds marked OPERATIONAL are the investigators' own definitions and are to be
@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   var WR = {};
-  WR.VERSION = '2.0.2';
+  WR.VERSION = '2.0.3';
 
   /* ---------------------------------------------------------------- dates */
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
