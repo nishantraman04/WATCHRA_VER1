@@ -591,13 +591,31 @@
   APP.photoAll = photoAll; APP.photoPut = photoPut; APP.photoClear = photoClear; APP.jointMap = jointMap; APP.choice = choice; APP.runTask = runTask; APP.mem = mem;
   APP.views = { welcome: vWelcome, home: vHome, weekly: vWeekly };
 
+  /* New releases arrive by themselves. The site is asked for a newer version at every opening and every hour.
+     When one has taken over, the page reloads itself, but only on a resting screen: never during a task,
+     an open question or a form, so nothing being entered is lost. */
+  var RESTING = ['welcome', 'standalone', 'home', 'admin', 'p-wait', 'a-wait'];
+  function autoUpdate() {
+    var sw = navigator.serviceWorker, had = !!sw.controller, due = false;
+    function tryReload() {
+      if (!due || APP.remote || document.getElementById('stage') || document.getElementById('modal') || RESTING.indexOf(APP.view) < 0) return;
+      due = false; location.reload();
+    }
+    sw.addEventListener('controllerchange', function () { if (!had) { had = true; return; } due = true; tryReload(); });   /* the first install is not an update */
+    setInterval(tryReload, 3000);
+    sw.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
+      reg.update().catch(function () {});
+      setInterval(function () { reg.update().catch(function () {}); }, 3600000);
+      document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') reg.update().catch(function () {}); });
+    }).catch(function () {});
+  }
   function start(hot) {
     APP.S = load() || (hot && hot.S) || null;
     if (APP.S) { var b = blank(), k; for (k in b) if (APP.S[k] == null) APP.S[k] = b[k]; for (k in b.settings) if (APP.S.settings[k] === undefined) APP.S.settings[k] = b.settings[k]; }
     openDb().then(function () {
       go(APP.S && APP.S.profile ? 'home' : 'welcome');
       try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* optional */ }
-      try { if ('serviceWorker' in navigator && location.protocol === 'https:' && !(window.claude && window.claude.use)) navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e2) { /* optional */ }
+      try { if ('serviceWorker' in navigator && location.protocol === 'https:' && !(window.claude && window.claude.use)) autoUpdate(); } catch (e2) { /* optional */ }
     });
     setInterval(function () { if (APP.view === 'home' && !document.getElementById('stage') && !document.getElementById('modal')) render(); }, 60000);
   }

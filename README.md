@@ -2,7 +2,7 @@
 
 **Wearable Assessment and Tracking for Clinical flare prediction at Home in Rheumatoid Arthritis.**
 
-Phase 1 prototype, version 2.0.0. A study app that runs in Chrome on an Android phone.
+Phase 1 prototype, version 2.0.1. A study app that runs in Chrome on an Android phone.
 Participants and the study team sign in with an email ID. Entries are saved on the phone first and
 copied to the study database (Google Firebase) when there is internet. A demonstration version
 works on one phone alone and sends nothing.
@@ -52,6 +52,10 @@ Open the app at its GitHub Pages address in Chrome on an Android phone:
 
 Chrome menu, then "Add to Home screen". The app then opens like any other app, also without internet.
 
+New releases arrive by themselves: with internet the app takes its files fresh from the site at every opening,
+and without internet it opens from the copy stored on the phone. Nothing has to be cleared or installed again.
+A phone that still holds version 1 shows the new version at the second opening after the release.
+
 Set-up of the band link and the limits of this version are in `README.txt`.
 
 ## Server set-up (once)
@@ -77,7 +81,7 @@ Until step 3 is done the database refuses everything, or, in test mode, allows e
 | `sync.js` | The three ways in, sign-in, approval, enrolment, copy to and from the server |
 | `cloud.js` | Link to Firebase sign-in and database |
 | `firestore.rules` | Access rules of the database |
-| `sw.js`, `manifest.webmanifest`, icons | Offline use and installation |
+| `sw.js`, `manifest.webmanifest`, icons | Offline use, installation, and automatic update to a new release |
 | `tests/` | Automated checks |
 
 ## Tests
@@ -93,6 +97,9 @@ clinic visit, band import and pull, and the workbook. Serve the repository folde
 `tests/cloud_test.js` runs the accounts and the server copy in several phone-sized Chrome windows: owner,
 second admin, participant, a new phone, and the demonstration version. Firebase is replaced by stand-ins
 (`tests/fake_firebase`, `tests/fake_server.js`) that apply a JavaScript copy of the rules.
+
+`tests/update_test.js` checks that a phone holding version 1.0.0 moves to the current version without clearing anything,
+that a later release shows at the next opening, and that the app opens without internet.
 
 Not yet tested:
 

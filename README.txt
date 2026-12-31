@@ -1,4 +1,4 @@
-WATCH-RA app, version 2.0.0 (Phase 1 prototype)
+WATCH-RA app, version 2.0.1 (Phase 1 prototype)
 ================================================
 
 What this folder is
@@ -60,6 +60,11 @@ Investigator > Output > Download the Excel workbook. Sheets:
 The backup (.json) holds everything, photos included. Backups of several patients can be pooled
 on one phone or computer: Output > Pooled analysis.
 
+Changes in version 2.0.1
+------------------------
+- New releases arrive by themselves. With internet the app takes its files fresh from the site at every opening;
+  without internet it opens from the copy on the phone. Nothing has to be cleared.
+
 Changes in version 2.0.0
 ------------------------
 - Three ways in: participant (email ID), study team (email ID, approved by the study owner), demonstration (PIN, this phone only).
@@ -86,3 +91,4 @@ Testing
 tests/core_test.js   28 checks of the calculations (Spearman and t-distribution against SciPy, DAS28-CRP, band read-outs)
 tests/ui_test.js     full run in a phone-sized Chrome: enrolment, task, weekly report, visit, band import and pull, workbook
 tests/cloud_test.js  accounts, approval, enrolment and the server copy, against a stand-in for Firebase (not the real project)
+tests/update_test.js automatic update from version 1.0.0, a later release, and opening without internet
