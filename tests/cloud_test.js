@@ -248,7 +248,11 @@ const log = (...a) => console.log(...a);
   await demo.click('#w-demo'); await demo.waitForSelector('#btnDemo'); await demo.click('#btnDemo'); await demo.waitForSelector('.banner');
   await demo.evaluate(() => { APP.S.stars++; APP.save(); }); await demo.waitForTimeout(2000);
   assert.equal(srv.log.length, before); assert.equal(await demo.locator('#btnAccount').count(), 0); assert.equal(await demo.locator('#btnInv').count(), 1);
-  log('ok   demonstration version works on the phone alone: no call to the server');
+  await demo.locator('#btnLeaveDemo').scrollIntoViewIfNeeded(); await shot(demo, '16_demo_leave'); await demo.click('#btnLeaveDemo'); await demo.waitForSelector('#modal'); await demo.click('#modal .btn.ghost');
+  assert.equal(await demo.evaluate(() => !!APP.S.demo), true, '"Stay" keeps the demonstration');
+  await demo.click('#btnLeaveDemo'); await demo.click('#modal .btn:not(.ghost)'); await demo.waitForSelector('#w-part');
+  assert.equal(await demo.evaluate(() => localStorage.getItem('watchra.v1')), null); assert.equal(srv.log.length, before);
+  log('ok   demonstration version works on the phone alone: no call to the server; one button leads back to the first screen');
 
   // ---- the owner signs in through the Participant card by mistake: still the owner screen, and the account is put right
   srv.docs['users/' + uidOf(OWNER)].role = 'participant'; srv.docs['users/' + uidOf(OWNER)].status = 'registered';
