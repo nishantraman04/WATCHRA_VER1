@@ -23,7 +23,9 @@ It has not yet been tested on patients.
   Institutional Ethics Committee has cleared the study. Volunteers can be enrolled while it is locked.
 - The email ID is stored only in the account record. The study record carries the study ID alone.
 - Clinic visits and band data are written by the study team and are not shown to the participant.
-- Hand photographs stay on the participant's phone.
+- Hand photographs are copied to the server with the other entries, one document for each photograph. The study team
+  downloads them for one participant or for all. A photograph above the size of one document (1 MiB) is reduced for the server copy.
+- Storage: the free Firebase plan holds 1 GiB. A hand photograph takes about 0.3 to 0.7 MB, so the photographs decide how long the free plan lasts.
 
 ## What it does
 

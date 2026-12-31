@@ -65,7 +65,7 @@ Changes in version 2.0.0
 - Three ways in: participant (email ID), study team (email ID, approved by the study owner), demonstration (PIN, this phone only).
 - Entries of a participant are copied to the study database. The study team opens a participant from any phone or computer.
 - Enrolment of patients is locked until the study owner opens it after IEC clearance. Volunteers can be enrolled before that.
-- Hand photographs are not copied to the server. They stay on the participant's phone.
+- Hand photographs are copied to the server as well. The study team downloads them from the study team screen.
 
 Changes in version 1.1.0
 ------------------------

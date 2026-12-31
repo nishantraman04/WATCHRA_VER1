@@ -27,7 +27,7 @@ module.exports = function makeServer() {
     if (s[0] === 'participants') {
       const uid = s[1], enrolled = !!docs['participants/' + uid];
       if (s.length === 2) { if (op === 'list') return isAdmin; if (read) return isSelf(uid) || isAdmin; if (op === 'delete') return isOwner; if (op === 'update') return isAdmin && (next.kind === prev.kind || kindOk(next)); return isAdmin && kindOk(next); }
-      if (s.length === 4 && ['own', 'days', 'weekly'].includes(s[2])) return read ? (isSelf(uid) || isAdmin) : (isSelf(uid) && enrolled);
+      if (s.length === 4 && ['own', 'days', 'weekly', 'photos'].includes(s[2])) return read ? (isSelf(uid) || isAdmin) : (isSelf(uid) && enrolled);
       if (s.length === 4 && ['visits', 'band'].includes(s[2])) return isAdmin;
     }
     return false;

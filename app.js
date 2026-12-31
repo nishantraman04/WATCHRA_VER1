@@ -92,7 +92,7 @@
   }
   function photoAll() {
     return new Promise(function (res) {
-      if (APP.remote) return res({});   /* photographs stay on the participant's phone */
+      if (APP.remote) return res(APP.remotePhotos());   /* a participant opened by the study team: the photographs come from the server */
       var out = {}, k; for (k in mem.photos) out[k] = mem.photos[k];
       if (!idb) return res(out);
       try {

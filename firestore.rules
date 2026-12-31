@@ -57,10 +57,12 @@ service cloud.firestore {
             || request.resource.data.kind == 'volunteer' || (request.resource.data.kind == 'patient' && patientsOpen()));
       allow delete: if isOwner();
 
-      // Written by the participant: own state, the entries of each day, the weekly reports.
+      // Written by the participant: own state, the entries of each day, the weekly reports, the hand photographs.
       match /own/{name}    { allow read: if isSelf(uid) || isAdmin(); allow write: if isSelf(uid) && enrolled(uid); }
       match /days/{date}   { allow read: if isSelf(uid) || isAdmin(); allow write: if isSelf(uid) && enrolled(uid); }
       match /weekly/{id}   { allow read: if isSelf(uid) || isAdmin(); allow write: if isSelf(uid) && enrolled(uid); }
+      // Hand photographs, one document each.
+      match /photos/{id}   { allow read: if isSelf(uid) || isAdmin(); allow write: if isSelf(uid) && enrolled(uid); }
       // Written by the study team and not shown to the participant: clinic visits and band data.
       match /visits/{date} { allow read, write: if isAdmin(); }
       match /band/{date}   { allow read, write: if isAdmin(); }

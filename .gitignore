@@ -8,3 +8,5 @@ tests/ui_photos.zip
 tests/ui_reminders.ics
 tests/band_api_sample.json
 tests/cloud_all.xlsx
+tests/cloud_photos.zip
+tests/cloud_all_photos.zip

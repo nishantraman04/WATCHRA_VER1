@@ -632,6 +632,7 @@
        participants/{uid}/own/state       written by participant: stars, screen scale, app version
        participants/{uid}/days/{date}     written by participant: task sessions, stiffness report, medicine log of that day
        participants/{uid}/weekly/{id}     written by participant: weekly report
+       participants/{uid}/photos/{id}     written by participant: one hand photograph (sent by sync.js)
        participants/{uid}/visits/{date}   written by admins:      clinic visit
        participants/{uid}/band/{date}     written by admins:      band data of that day
      The email ID is kept only in users/{uid}, never in these documents. */

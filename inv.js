@@ -105,6 +105,7 @@
   ];
 
   function backInv() { go('inv'); }
+  APP._dataUrlBytes = function (d) { return dataUrlBytes(d); };
   function page(title, back, kids) { return [APP.header(title, back), APP.demoBanner(), APP.remote ? el('div', { class: 'note', id: 'remoteNote', text: 'Server copy of ' + ((APP.S.profile || {}).studyId || 'a new participant') + '. Changes are saved on the study server.' }) : null].concat(kids); }
 
   /* ------------------------------------------------------------ investigator menu */
@@ -424,7 +425,7 @@
       el('div', { class: 'card' }, el('h3', { text: 'Files' }),
         el('button', { class: 'btn', type: 'button', id: 'o-xlsx', onclick: function () { APP.saveFile('WATCH-RA_' + id + '_' + t + '.xlsx', buildWorkbook([S], t), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); } }, 'Download the Excel workbook'),
         el('button', { class: 'btn ghost', type: 'button', id: 'o-json', onclick: function () { APP.photoAll().then(function (ph2) { APP.saveFile('WATCH-RA_' + id + '_' + t + '_backup.json', JSON.stringify({ app: 'WATCH-RA', version: WR.VERSION, exportedAt: new Date().toISOString(), state: S, photos: ph2 }), 'application/json'); }); } }, 'Download the backup (all data and photos)'),
-        el('button', { class: 'btn ghost', type: 'button', id: 'o-photos', onclick: function () { APP.photoAll().then(function (ph2) { var ids = Object.keys(ph2); if (!ids.length) { toast('No hand photos on this phone'); return; } APP.saveFile('WATCH-RA_' + id + '_hand_photos.zip', WR.zipStore(ids.map(function (k) { return { name: id + '_' + k + '.jpg', data: dataUrlBytes(ph2[k]) }; })), 'application/zip'); }); } }, 'Download the hand photos'),
+        el('button', { class: 'btn ghost', type: 'button', id: 'o-photos', onclick: function () { APP.photoAll().then(function (ph2) { var ids = Object.keys(ph2); if (!ids.length) { toast(APP.remote ? 'No hand photos on the server yet' : 'No hand photos on this phone'); return; } APP.saveFile('WATCH-RA_' + id + '_hand_photos.zip', WR.zipStore(ids.map(function (k) { return { name: id + '_' + k + '.jpg', data: dataUrlBytes(ph2[k]) }; })), 'application/zip'); }); } }, 'Download the hand photos'),
         el('p', { class: 'sub', text: 'The workbook has 7 sheets: Read_me, Profile, Daily, Weekly, Visits, Task_sessions and Correlations. It opens in Excel and imports into SPSS.' })),
       el('div', { class: 'card' }, el('h3', { text: 'Pooled analysis' }), el('p', { class: 'sub', text: 'Add the backup files of the other patients. Across-patient and within-patient correlations are then calculated together.' }),
         el('button', { class: 'btn ghost', type: 'button', id: 'o-pool', onclick: function () {

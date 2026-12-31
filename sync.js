@@ -92,7 +92,8 @@
     return loadAll(u.uid, false).then(function (d) {
       if (!d.root || !d.root.profile) { go('p-wait'); return; }
       var N = WR.stateFromDocs(d, emptyState());
-      N.cloud = { uid: u.uid, email: u.email, role: 'participant', kind: d.root.kind || 'volunteer', studyId: d.root.studyId || '', sync: ownHashes(WR.cloudDocs(N)), lastPush: Date.now() };
+      N.cloud = { uid: u.uid, email: u.email, role: 'participant', kind: d.root.kind || 'volunteer', studyId: d.root.studyId || '', sync: ownHashes(WR.cloudDocs(N)), lastPush: Date.now(), photos: {} };
+      photoIds(N).forEach(function (id) { N.cloud.photos[id] = 'sent from another phone'; });
       APP.S = N; APP.save();
       go(N.settings.pxPerMm ? 'home' : 'inv-calib', { first: true });
     });
@@ -113,14 +114,60 @@
     Object.keys(now).forEach(function (k) { if (was[k] !== now[k]) out.push({ key: k, hash: now[k], data: k === 'own/state' ? docs.own : k.slice(0, 5) === 'days/' ? docs.days[k.slice(5)] : docs.weekly[k.slice(7)] }); });
     return out;
   }
+  /* Hand photographs. Each one is a document of its own (participants/{uid}/photos/{id}), sent once. */
+  var PHOTO_MAX = 900000;   /* characters; a Firestore document holds 1 MiB */
+  function photoIds(S) { var out = []; (S.weekly || []).forEach(function (w) { ['photoR', 'photoL', 'photoId'].forEach(function (k) { if (w[k] && out.indexOf(w[k]) < 0) out.push(w[k]); }); }); return out; }
+  function pendingPhotos() {
+    var S = APP.S; if (!S || !S.cloud || S.cloud.role !== 'participant' || S.demo) return [];
+    var done = S.cloud.photos || {}; return photoIds(S).filter(function (id) { return !done[id]; });
+  }
+  function pendingCount() { return pending().length + pendingPhotos().length; }
+  /* A photograph too large for one document is made smaller, in steps, for the server copy only. */
+  function fitPhoto(dataUrl) {
+    if (dataUrl.length <= PHOTO_MAX) return Promise.resolve(dataUrl);
+    return new Promise(function (res, rej) {
+      var img = new Image();
+      img.onload = function () {
+        var steps = [[1600, 0.7], [1280, 0.7], [1024, 0.65], [800, 0.6]], i, out = null;
+        for (i = 0; i < steps.length; i++) {
+          var k = Math.min(1, steps[i][0] / Math.max(img.width, img.height)), c = document.createElement('canvas');
+          c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          out = c.toDataURL('image/jpeg', steps[i][1]); if (out.length <= PHOTO_MAX) break;
+        }
+        if (out.length <= PHOTO_MAX) res(out); else rej(new Error('The photograph is too large for the study server.'));
+      };
+      img.onerror = function () { rej(new Error('The photograph could not be read.')); }; img.src = dataUrl;
+    });
+  }
+  function pushPhotos() {
+    var S = APP.S, ids = pendingPhotos(), base = 'participants/' + S.cloud.uid + '/photos/', sent = 0;
+    if (!ids.length) return Promise.resolve(0);
+    return APP.photoAll().then(function (all) {
+      var p = Promise.resolve();
+      ids.forEach(function (id) {
+        p = p.then(function () {
+          S.cloud.photos = S.cloud.photos || {};
+          if (!all[id]) { S.cloud.photos[id] = 'not on this phone'; return null; }   /* nothing to send; do not wait for it for ever */
+          return fitPhoto(all[id]).then(function (jpeg) {
+            var m = /^hand_(?:([RL])_)?(\d{4}-\d{2}-\d{2})/.exec(id) || [];
+            return withTimeout(B().set(base + id, { date: m[2] || '', hand: m[1] || 'both', jpeg: jpeg, reduced: jpeg !== all[id], sentAt: Date.now() }), 60000);
+          }).then(function () { S.cloud.photos[id] = 1; sent++; C.quiet = true; APP.save(); C.quiet = false; });
+        });
+      });
+      return p.then(function () { return sent; });
+    });
+  }
   function pushOwn() {
     var S = APP.S, todo = pending();
-    if (!todo.length || C.pushing || !hot() || !C.user || C.user.uid !== S.cloud.uid) return Promise.resolve(0);
+    if ((!todo.length && !pendingPhotos().length) || C.pushing || !hot() || !C.user || C.user.uid !== S.cloud.uid) return Promise.resolve(0);
     C.pushing = true;
     var base = 'participants/' + S.cloud.uid + '/';
-    return withTimeout(B().batch(todo.map(function (t) { return { path: base + t.key, data: t.data }; })), 30000).then(function () {
+    return (todo.length ? withTimeout(B().batch(todo.map(function (t) { return { path: base + t.key, data: t.data }; })), 30000) : Promise.resolve()).then(function () {
       S.cloud.sync = S.cloud.sync || {}; todo.forEach(function (t) { S.cloud.sync[t.key] = t.hash; });
-      S.cloud.lastPush = Date.now(); C.lastError = ''; C.pushing = false; C.quiet = true; APP.save(); C.quiet = false; rerender(); return todo.length;
+      C.quiet = true; APP.save(); C.quiet = false;
+      return pushPhotos();
+    }).then(function (nPhotos) {
+      S.cloud.lastPush = Date.now(); C.lastError = ''; C.pushing = false; C.quiet = true; APP.save(); C.quiet = false; rerender(); return todo.length + nPhotos;
     }, function (e) { C.pushing = false; C.lastError = nice(e); rerender(); return 0; });
   }
   function schedulePush(ms) { clearTimeout(C.timer); C.timer = setTimeout(function () { if (APP.remote) return; pushOwn(); }, ms == null ? 1500 : ms); }
@@ -142,6 +189,8 @@
   }
   /* The band sign-in client ID is a setting of the study team's own device, not of a participant. */
   function deviceClientId(v) { try { if (v === undefined) return localStorage.getItem('watchra.clientId') || ''; if (v) localStorage.setItem('watchra.clientId', v); } catch (e) { /* optional */ } return v || ''; }
+  function serverPhotos(uid) { return withTimeout(B().list('participants/' + uid + '/photos'), 60000).then(function (rows) { var out = {}; rows.forEach(function (r) { out[r.id] = r.data.jpeg; }); return out; }); }
+  APP.remotePhotos = function () { return serverPhotos(APP.remote.uid).catch(function (e) { toast(nice(e)); return {}; }); };
   function closeRemote() { APP.remote = null; APP.S = null; C.users = null; go('admin'); }
   /* Called by APP.save(): nothing of a server copy is written to this device's own storage. */
   APP.onSave = function () {
@@ -182,7 +231,7 @@
     function creds() { var e = email.value.trim().toLowerCase(), p = pass.value; if (!e || !p) { toast('Enter the email ID and the password'); return null; } return [e, p]; }
     return [APP.header(role === 'admin' ? 'Study team sign-in' : 'Participant', function () { go(APP.S && APP.S.cloud ? 'account' : 'welcome'); }), serverNote(),
       role === 'participant' ? el('label', { class: 'card', style: 'flex-direction:row;align-items:flex-start;gap:12px' }, agree,
-        el('span', { text: 'I agree that my email ID and what I enter in this app are stored on the study server and are seen by the study team.' })) : null,
+        el('span', { text: 'I agree that my email ID, what I enter in this app and the photographs of my hands are stored on the study server and are seen by the study team.' })) : null,
       el('div', { class: 'card' }, el('h2', { text: 'With a Google account' }),
         el('button', { class: 'btn', type: 'button', id: 'si-google', onclick: function () { if (okToGo()) run(B().signInGoogle()); } }, 'Continue with Google')),
       el('div', { class: 'card' }, el('h2', { text: 'With an email ID and a password' }),
@@ -263,7 +312,16 @@
           states = states.filter(function (s) { return s.profile && s.profile.enrolDate; });
           APP.saveFile('WATCH-RA_all_participants_' + APP.today() + '.xlsx', APP._buildWorkbook(states, APP.today()), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); e.target.disabled = false;
         }, function (er) { e.target.disabled = false; toast(nice(er)); });
-      } }, 'Download one workbook of all participants') : null));
+      } }, 'Download one workbook of all participants') : null,
+      enr.length ? el('button', { class: 'btn ghost', type: 'button', id: 'ad-photos', onclick: function (e) {
+        e.target.disabled = true; toast('Reading the hand photographs from the server');
+        var files = [], p = Promise.resolve();
+        enr.forEach(function (x) { p = p.then(function () { return serverPhotos(x.uid); }).then(function (ph) { Object.keys(ph).sort().forEach(function (k) { files.push({ name: x.studyId + '_' + k + '.jpg', data: APP._dataUrlBytes(ph[k]) }); }); }); });
+        p.then(function () {
+          e.target.disabled = false; if (!files.length) { toast('No hand photographs on the server yet'); return; }
+          APP.saveFile('WATCH-RA_hand_photos_' + APP.today() + '.zip', WR.zipStore(files), 'application/zip');
+        }, function (er) { e.target.disabled = false; toast(nice(er)); });
+      } }, 'Download the hand photographs of all participants') : null));
     return out;
   }
   function vEnrol(x) {
@@ -282,18 +340,18 @@
         } }, 'Continue to the profile'))];
   }
   function vAccount() {
-    var S = APP.S, c = S.cloud, n = pending().length, signedIn = hot() && C.user && C.user.uid === c.uid;
+    var S = APP.S, c = S.cloud, n = pendingCount(), signedIn = hot() && C.user && C.user.uid === c.uid;
     return [APP.header('Account', function () { go('home'); }), serverNote(),
       el('div', { class: 'card' }, el('h3', { text: c.email }), el('p', { text: 'Study ID: ' + (c.studyId || (S.profile || {}).studyId || '') + (c.kind === 'volunteer' ? ' (volunteer)' : '') }),
-        el('p', { id: 'ac-status', text: n ? n + ' item' + (n === 1 ? '' : 's') + ' not yet sent to the study server.' : 'Everything on this phone has been sent to the study server.' }),
+        el('p', { id: 'ac-status', text: n ? n + ' item' + (n === 1 ? '' : 's') + ' not yet sent to the study server.' : 'Everything on this phone, hand photographs included, has been sent to the study server.' }),
         c.lastPush ? el('p', { class: 'sub', text: 'Last sent: ' + new Date(c.lastPush).toLocaleString() }) : null,
         C.lastError ? el('div', { class: 'banner', text: C.lastError }) : null,
         signedIn ? el('button', { class: 'btn', type: 'button', id: 'ac-send', disabled: !n, onclick: function () { pushOwn().then(function (k) { toast(k ? 'Sent' : (C.lastError || 'Nothing to send')); }); } }, 'Send now')
           : el('button', { class: 'btn', type: 'button', id: 'ac-signin', onclick: function () { go('signin', { role: 'participant' }); } }, 'Sign in again to send data'),
         el('button', { class: 'btn ghost', type: 'button', onclick: function () { go('inv-calib', { first: true }); } }, 'Set the screen size again'),
         el('button', { class: 'btn danger', type: 'button', id: 'ac-out', onclick: function () {
-          if (pending().length) { ask('Not yet sent', 'Some entries on this phone have not reached the study server. Connect to the internet and tap "Send now" first.'); return; }
-          ask('Sign out?', 'Your entries are safe on the study server. This phone will be cleared. Hand photographs are kept only on this phone and will be removed.', [['Go back', false, 'ghost'], ['Sign out and clear this phone', true, 'danger']]).then(function (y) {
+          if (pendingCount()) { ask('Not yet sent', 'Some entries or photographs on this phone have not reached the study server. Connect to the internet and tap "Send now" first.'); return; }
+          ask('Sign out?', 'Your entries and hand photographs are safe on the study server. This phone will be cleared.', [['Go back', false, 'ghost'], ['Sign out and clear this phone', true, 'danger']]).then(function (y) {
             if (!y) return; (hot() ? B().signOut() : Promise.resolve()).then(function () { try { localStorage.removeItem('watchra.v1'); } catch (e) { /* nothing stored */ } return APP.photoClear(); }).then(function () { APP.S = null; C.me = null; go('welcome'); });
           });
         } }, 'Sign out'))];
@@ -301,12 +359,12 @@
   /* A line for the participant's home screen. */
   APP.cloudHomeNote = function () {
     var S = APP.S; if (!S || !S.cloud || S.cloud.role !== 'participant') return null;
-    var n = pending().length, signedIn = hot() && C.user && C.user.uid === S.cloud.uid;
+    var n = pendingCount(), signedIn = hot() && C.user && C.user.uid === S.cloud.uid;
     if (C.state === 'ready' && !signedIn) return el('div', { class: 'banner', id: 'syncNote', text: 'Signed out. Open "Account" and sign in again so that your entries reach the study team.' });
     return el('p', { class: 'sub', id: 'syncNote', text: n ? n + ' item' + (n === 1 ? '' : 's') + ' waiting to be sent to the study server.' : 'All entries are with the study server.' });
   };
 
   APP.views.standalone = APP.views.welcome; APP.views.welcome = vWelcome; APP.views.signin = vSignin; APP.views['p-wait'] = vWaitP; APP.views['a-wait'] = vWaitA;
   APP.views.admin = vAdmin; APP.views['admin-enrol'] = vEnrol; APP.views.account = vAccount;
-  APP._cloud = { route: route, pushOwn: pushOwn, pending: pending, pullRoot: pullRoot };
+  APP._cloud = { route: route, pushOwn: pushOwn, pending: pending, pendingPhotos: pendingPhotos, pendingCount: pendingCount, pullRoot: pullRoot };
 })();

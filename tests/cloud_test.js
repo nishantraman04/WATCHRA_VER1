@@ -144,12 +144,30 @@ const log = (...a) => console.log(...a);
   await part.click('#btnAccount'); await part.waitForSelector('#ac-send'); await part.click('#ac-out'); await part.waitForSelector('#modal');
   assert(/not reached the study server/.test(await part.textContent('#modal')), 'sign-out is held while entries are unsent'); await part.click('#modal .btn'); await shot(part, '11_account_unsent');
   srv.setOffline(false); await part.click('#ac-send'); await part.waitForFunction(() => APP._cloud.pending().length === 0);
-  assert.equal(srv.docs['participants/' + u1 + '/days/' + today].medlog.mtx, 'taken'); assert(/Everything on this phone has been sent/.test(await part.textContent('#ac-status')));
+  assert.equal(srv.docs['participants/' + u1 + '/days/' + today].medlog.mtx, 'taken'); assert(/Everything on this phone, hand photographs included, has been sent/.test(await part.textContent('#ac-status')));
   await toastGone(part); await shot(part, '12_account_sent'); await part.click('.top .btn');
   log('ok   without internet the entry waits on the phone, sign-out is held, and it is sent when the server is back');
 
+  // ---- hand photographs go to the server as well; one too large for a document is reduced for the server copy
+  await part.evaluate(async d => {
+    const mk = (w, h, noisy) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); if (noisy) { const im = g.createImageData(w, h); for (let i = 0; i < im.data.length; i++) im.data[i] = i % 4 === 3 ? 255 : Math.random() * 255; g.putImageData(im, 0, 0); } else { g.fillStyle = '#c99'; g.fillRect(0, 0, w, h); } return c.toDataURL('image/jpeg', noisy ? 0.95 : 0.8); };
+    const big = mk(1600, 1200, true); window.__bigLen = big.length;
+    await APP.photoPut('hand_R_' + d, mk(400, 300, false)); await APP.photoPut('hand_L_' + d, big);
+    APP.S.weekly.push({ date: d, flare: 'no', photoR: 'hand_R_' + d, photoL: 'hand_L_' + d }); APP.save(); APP.render();
+  }, today);
+  assert(await part.evaluate(() => window.__bigLen) > 1000000, 'the test photograph must be larger than one document');
+  assert(/3 items waiting/.test(await part.textContent('#syncNote')), await part.textContent('#syncNote'));
+  await part.waitForFunction(() => APP._cloud.pendingCount() === 0, null, { timeout: 20000 });
+  const phR = srv.docs['participants/' + u1 + '/photos/hand_R_' + today], phL = srv.docs['participants/' + u1 + '/photos/hand_L_' + today];
+  assert(phR && /^data:image\/jpeg;base64,/.test(phR.jpeg) && phR.hand === 'R' && phR.date === today && phR.reduced === false);
+  assert(phL && phL.jpeg.length <= 900000 && phL.reduced === true && phL.hand === 'L', 'large photograph reduced: ' + (phL && phL.jpeg.length));
+  assert.equal(srv.docs['participants/' + u1 + '/weekly/' + today].photoL, 'hand_L_' + today);
+  assert.equal(JSON.stringify(srv.docs['participants/' + u1 + '/weekly/' + today]).includes('base64'), false);
+  log('ok   both hand photographs reach the server; the one above 1 MiB is reduced to fit (' + phL.jpeg.length + ' characters)');
+
   // ---- what a participant may not do on the server
   assert(await refused(part, () => WRB.get('participants/someone-else')), 'no reading of another participant');
+  assert(await refused(part, () => WRB.list('participants/someone-else/photos')), 'no reading of another participant\'s photographs');
   assert(await refused(part, uid => WRB.list('participants/' + uid + '/visits'), u1), 'clinic visits are not shown to the participant');
   assert(await refused(part, uid => WRB.set('participants/' + uid, { studyId: 'V-001', kind: 'volunteer', profile: { age: 20 }, settings: {} }), u1), 'the profile belongs to the study team');
   assert(await refused(part, uid => WRB.set('participants/' + uid + '/visits/2026-12-31', { das: 1 }), u1));
@@ -173,7 +191,12 @@ const log = (...a) => console.log(...a);
   assert.equal(await admin.evaluate(() => localStorage.getItem('watchra.v1')), null, 'a participant opened by the study team is never stored on the team device');
   await shot(admin, '13_remote_visit');
   const wb = await admin.evaluate(() => APP._buildWorkbook([APP.S], APP.today()).length); assert(wb > 3000);
-  log('ok   admin opens V-001 from the server, saves a visit (DAS28-CRP 4.04) and a setting; nothing kept on the admin device');
+  assert.deepEqual(await admin.evaluate(() => APP.photoAll().then(p => Object.keys(p).sort())), ['hand_L_' + today, 'hand_R_' + today]);
+  await admin.click('.top .btn'); await admin.waitForSelector('#m-output'); await admin.click('#m-output'); await admin.waitForSelector('#o-photos');
+  const [dlp] = await Promise.all([admin.waitForEvent('download'), admin.click('#o-photos')]); const fp = path.join(__dirname, 'cloud_photos.zip'); await dlp.saveAs(fp);
+  assert(fs.statSync(fp).size > 100000); assert.equal(dlp.suggestedFilename(), 'WATCH-RA_V-001_hand_photos.zip');
+  assert.equal(await admin.evaluate(() => WR.weeklyRows(APP.S).map(r => [r.hand_photo_right, r.hand_photo_left]).join()), '1,1');
+  log('ok   admin opens V-001 from the server, saves a visit (DAS28-CRP 4.04) and a setting, downloads the hand photographs; nothing kept on the admin device');
 
   // ---- the participant's phone takes the study settings from the server at the next start
   await part.reload(); await part.waitForSelector('#card-am'); await part.waitForFunction(() => APP.S.settings.wmtThreshold === 12, null, { timeout: 8000 });
@@ -185,7 +208,7 @@ const log = (...a) => console.log(...a);
   await part2.click('#w-part'); await part2.click('#si-agree'); await part2.fill('#si-email', P1); await part2.fill('#si-pass', 'wrong-pw'); await part2.click('#si-in');
   await part2.waitForSelector('#toast'); assert(/not correct/.test(await part2.textContent('#toast'))); await toastGone(part2);
   await part2.fill('#si-pass', 'volunteer-pw'); await part2.click('#si-in'); await part2.waitForSelector('#card-am');
-  const back = await part2.evaluate(() => ({ n: APP.S.sessions.length, raw: Array.isArray(APP.S.sessions[0].raw.taps), id: APP.S.profile.studyId, px: APP.S.settings.pxPerMm, med: Object.keys(APP.S.medlog).length, pend: APP._cloud.pending().length, pin: APP.S.settings.pinHash }));
+  const back = await part2.evaluate(() => ({ n: APP.S.sessions.length, raw: Array.isArray(APP.S.sessions[0].raw.taps), id: APP.S.profile.studyId, px: APP.S.settings.pxPerMm, med: Object.keys(APP.S.medlog).length, pend: APP._cloud.pendingCount(), pin: APP.S.settings.pinHash }));
   assert.deepEqual([back.n, back.raw, back.id, back.med, back.pend, back.pin], [1, true, 'V-001', 1, 0, null]); assert(Math.abs(back.px - P) < 0.01);
   await part2.click('#btnAccount'); await part2.click('#ac-out'); await part2.click('#modal .btn.danger'); await part2.waitForSelector('#w-part');
   assert.equal(await part2.evaluate(() => localStorage.getItem('watchra.v1')), null);
@@ -216,7 +239,9 @@ const log = (...a) => console.log(...a);
   await admin.click('.top .btn'); await admin.waitForSelector('#ad-pool'); await toastGone(admin); await shot(admin, '15_admin_enrolled');
   const [dl] = await Promise.all([admin.waitForEvent('download'), admin.click('#ad-pool')]); const f = path.join(__dirname, 'cloud_all.xlsx'); await dl.saveAs(f);
   assert(fs.statSync(f).size > 4000);
-  log('ok   owner opens patient enrolment; admin enrols WR-001; one workbook of all participants downloads');
+  const [dlz] = await Promise.all([admin.waitForEvent('download'), admin.click('#ad-photos')]); const fz = path.join(__dirname, 'cloud_all_photos.zip'); await dlz.saveAs(fz);
+  const zip = fs.readFileSync(fz).toString('latin1'); assert(zip.includes('V-001_hand_R_' + today + '.jpg') && zip.includes('V-001_hand_L_' + today + '.jpg'));
+  log('ok   owner opens patient enrolment; admin enrols WR-001; one workbook and one photograph archive of all participants download');
 
   // ---- the stand-alone demonstration never touches the server
   const demo = await phone('demo'); const before = srv.log.length;
