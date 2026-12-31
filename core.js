@@ -1,4 +1,4 @@
-/* WATCH-RA core logic, version 1.0.0
+/* WATCH-RA core logic, version 1.1.0
    Pure functions only: no screen, no storage. The same file runs in the phone browser
    (window.WR) and in Node for testing (module.exports).
    Thresholds marked OPERATIONAL are the investigators' own definitions and are to be
@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   var WR = {};
-  WR.VERSION = '1.0.0';
+  WR.VERSION = '1.1.0';
 
   /* ---------------------------------------------------------------- dates */
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -437,7 +437,7 @@
         self_tender_n: (w.tender || []).length, self_swollen_n: (w.swollen || []).length, self_tender_joints: (w.tender || []).join(' '), self_swollen_joints: (w.swollen || []).join(' '),
         worst_days: w.noWorstDay ? 'none' : (w.worstDays || []).join(' '), worst_day_pain: w.worstPain != null ? w.worstPain : null, worst_time_of_day: w.worstWhen || '',
         mtx: w.mtx || '', mtx_skip_reason: w.mtxReason || '', folic_acid: w.folic || '', steroid_mg_day: w.steroid != null ? w.steroid : null, steroid_self_increase: w.steroidUp ? 1 : 0,
-        painkiller_days: w.nsaidDays != null ? w.nsaidDays : null, hand_photo: w.photoId ? 1 : 0 };
+        painkiller_days: w.nsaidDays != null ? w.nsaidDays : null, hand_photo_right: (w.photoR || w.photoId) ? 1 : 0, hand_photo_left: (w.photoL || w.photoId) ? 1 : 0 };
     });
   };
   WR.visitRows = function (state, today) {
@@ -619,6 +619,7 @@
     ['Weekly', 'self_tender_n / self_swollen_n', 'Joints marked by the patient on the 28-joint map', 'count'],
     ['Weekly', 'worst_days', 'Day or days of worst pain in the past 7 days', 'dates, or none'],
     ['Weekly', 'mtx', 'Methotrexate this week', 'on_time, late, skipped, not_due'],
+    ['Weekly', 'hand_photo_right / hand_photo_left', 'Photograph of that hand taken with the weekly report; each hand is photographed separately', '1 = yes, 0 = no'],
     ['Visits', 'das28_crp', '0.56*sqrt(TJC28) + 0.28*sqrt(SJC28) + 0.36*ln(CRP+1) + 0.014*GH + 0.96', 'score'],
     ['Visits', 'flare_das28', 'Rise in DAS28-CRP from the first visit of more than 1.2, or more than 0.6 with DAS28-CRP of 3.2 or above', '1 = yes, 0 = no'],
     ['Visits', 'flare_clinician', 'Glucocorticoid rescue or DMARD change directed by the clinician', '1 = yes, 0 = no'],

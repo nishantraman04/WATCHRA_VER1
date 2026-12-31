@@ -113,5 +113,9 @@ t('xlsx workbook and ics are written', () => {
   assert(/RRULE:FREQ=DAILY/.test(ics) && /BYDAY=SU/.test(ics)); fs.writeFileSync(__dirname + '/out.ics', ics);
   fs.writeFileSync(__dirname + '/demo_daily.json', JSON.stringify(daily));
 });
+t('weekly rows: each hand photo is its own column; an old both-hands photo counts for both', () => {
+  const rows = WR.weeklyRows({ profile: { studyId: 'X', enrolDate: '2026-12-01' }, weekly: [{ date: '2026-12-07', photoR: 'hand_R_2026-12-07' }, { date: '2026-12-14', photoId: 'hand_2026-12-14' }, { date: '2026-12-21' }] });
+  assert.deepEqual(rows.map(r => [r.hand_photo_right, r.hand_photo_left]), [[1, 0], [1, 1], [0, 0]]); assert.equal('hand_photo' in rows[0], false);
+});
 t('dates', () => { assert.equal(WR.addDays('2026-12-31', 1), '2027-01-01'); assert.equal(WR.daysBetween('2026-12-29', '2027-01-05'), 7); assert.equal(WR.hhmm(370), '06:10'); assert.equal(WR.isHoliday('2027-01-26'), true); assert.equal(WR.weekday('2026-12-29'), 2); });
 console.log(ok + ' passed');

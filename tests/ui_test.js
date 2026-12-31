@@ -4,6 +4,19 @@ const fs = require('fs'), path = require('path'), assert = require('assert');
 const WR = require('../core.js');
 const URL0 = 'http://127.0.0.1:8765/index.html', OUT = path.join(__dirname, 'shots');
 fs.mkdirSync(OUT, { recursive: true });
+// The sample band file must carry today's date (India time), so it is written afresh for every run.
+(function writeBandSample() {
+  const d = new Date(Date.now() + 19800e3), D = d.toISOString().slice(0, 10), Y = +D.slice(0, 4), M = +D.slice(5, 7), DD = +D.slice(8, 10);
+  const iso = x => x.toISOString().replace('.000', ''), base = Date.UTC(Y, M - 1, DD) - 19800e3, date = { year: Y, month: M, day: DD };
+  const step = (h, m, c) => ({ dataSource: { recordingMethod: 'PASSIVELY_MEASURED', device: { displayName: 'Inspire 3' }, platform: 'FITBIT' }, steps: { interval: { startTime: iso(new Date(base + (h * 60 + m) * 6e4)), startUtcOffset: '19800s', endTime: iso(new Date(base + (h * 60 + m + 1) * 6e4)), endUtcOffset: '19800s' }, count: String(c) } });
+  const s = base - 60 * 6e4, e = base + 370 * 6e4, stg = (a, b, t) => ({ startTime: iso(new Date(s + a * 6e4)), endTime: iso(new Date(s + b * 6e4)), type: t });
+  const pts = [step(6, 12, 4), step(6, 20, 9), step(6, 24, 15), step(6, 25, 40), step(6, 26, 60), step(7, 30, 100), step(15, 0, 772),
+    { sleep: { interval: { startTime: iso(new Date(s)), startUtcOffset: '19800s', endTime: iso(new Date(e)), endUtcOffset: '19800s' }, type: 'STAGES', stages: [stg(0, 120, 'LIGHT'), stg(120, 125, 'AWAKE'), stg(125, 300, 'DEEP'), stg(300, 312, 'AWAKE'), stg(312, 430, 'REM')], summary: { minutesAsleep: '413', minutesAwake: '17' }, metadata: { mainSleep: true, stagesStatus: 'SUCCEEDED' } } },
+    { dailyRestingHeartRate: { date, beatsPerMinute: '71' } }, { dailyHeartRateVariability: { date, averageHeartRateVariabilityMilliseconds: 31.2 } },
+    { dailySleepTemperatureDerivations: { date, nightlyTemperatureCelsius: 34.12, baselineTemperatureCelsius: 33.95, relativeNightlyStddev30dCelsius: 0.23 } }];
+  for (let m = -60; m < 600; m++) pts.push({ heartRate: { sampleTime: { physicalTime: iso(new Date(base + m * 6e4)), utcOffset: '19800s' }, beatsPerMinute: String(m < 370 ? 58 : 84) } });
+  fs.writeFileSync(path.join(__dirname, 'band_api_sample.json'), JSON.stringify({ dataPoints: pts }));
+})();
 const log = (...a) => console.log(...a);
 (async () => {
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
@@ -110,10 +123,12 @@ const log = (...a) => console.log(...a);
   await page.locator('[id^="w-day-2"]').nth(5).click(); await page.click('#w-worstPain-8'); await page.click('#w-when-0'); await page.screenshot({ path: OUT + '/15_weekly_worstday.png', fullPage: true }); await page.click('#w-next');
   assert.equal(await page.locator('#w-mtx-0.on').count(), 1, 'methotrexate prefilled from the dose-day log');
   await page.click('#w-folic-0'); await page.click('#w-steroidUp-1'); await page.click('#w-nsaid-2'); await page.screenshot({ path: OUT + '/16_weekly_medicines.png', fullPage: true }); await page.click('#w-next');
-  await page.setInputFiles('#w-photo', path.join(__dirname, 'hand_test.jpg')); await page.waitForSelector('img.ph'); await page.screenshot({ path: OUT + '/17_weekly_photo.png', fullPage: true });
+  await page.screenshot({ path: OUT + '/17a_weekly_photo_empty.png', fullPage: true });
+  await page.setInputFiles('#w-photo-R', path.join(__dirname, 'hand_test.jpg')); await page.waitForSelector('#w-hand-R img.ph');
+  await page.setInputFiles('#w-photo-L', path.join(__dirname, 'hand_test.jpg')); await page.waitForSelector('#w-hand-L img.ph'); await page.screenshot({ path: OUT + '/17_weekly_photo.png', fullPage: true });
   await page.click('#w-next'); await page.waitForSelector('#modal'); await page.click('#modal .btn'); await page.waitForSelector('#card-am');
   st = await page.evaluate(() => APP.S); const w = st.weekly[0];
-  assert.equal(w.flare, 1); assert.equal(w.pain, 6); assert.deepEqual(w.tender.sort(), ['L_wrist', 'R_MCP2', 'R_MCP3', 'R_wrist']); assert.deepEqual(w.swollen, ['R_wrist']); assert.equal(w.worstPain, 8); assert.equal(w.mtx, 'on_time'); assert.equal(w.nsaidDays, 2); assert.equal(w.photoId, 'hand_' + w.date);
+  assert.equal(w.flare, 1); assert.equal(w.pain, 6); assert.deepEqual(w.tender.sort(), ['L_wrist', 'R_MCP2', 'R_MCP3', 'R_wrist']); assert.deepEqual(w.swollen, ['R_wrist']); assert.equal(w.worstPain, 8); assert.equal(w.mtx, 'on_time'); assert.equal(w.nsaidDays, 2); assert.equal(w.photoR, 'hand_R_' + w.date); assert.equal(w.photoL, 'hand_L_' + w.date); assert.equal(w.photoId, undefined);
   assert.equal(await page.locator('#card-weekly').count(), 0);
   log('ok   weekly report: flare, ratings, joint map, worst day, medicines, photo');
 
@@ -172,7 +187,7 @@ const log = (...a) => console.log(...a);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#o-xlsx')]);
   const xl = path.join(__dirname, 'ui_out.xlsx'); await dl.saveAs(xl); log('     workbook', dl.suggestedFilename(), fs.statSync(xl).size, 'bytes');
   const [dl2] = await Promise.all([page.waitForEvent('download'), page.click('#o-json')]); const bk = path.join(__dirname, 'ui_backup.json'); await dl2.saveAs(bk);
-  const backup = JSON.parse(fs.readFileSync(bk)); assert.equal(backup.app, 'WATCH-RA'); assert(Object.keys(backup.photos).length === 1 && backup.photos['hand_' + w.date].startsWith('data:image/jpeg'));
+  const backup = JSON.parse(fs.readFileSync(bk)); assert.equal(backup.app, 'WATCH-RA'); assert(Object.keys(backup.photos).length === 2 && backup.photos['hand_R_' + w.date].startsWith('data:image/jpeg') && backup.photos['hand_L_' + w.date].startsWith('data:image/jpeg'));
   const [dl3] = await Promise.all([page.waitForEvent('download'), page.click('#o-photos')]); await dl3.saveAs(path.join(__dirname, 'ui_photos.zip'));
   log('ok   workbook, backup with photo, and photo archive downloaded');
 

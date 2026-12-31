@@ -1,6 +1,6 @@
 /* WATCH-RA offline cache. The app shell is stored on the phone so that it opens without internet.
    Raise the version when any file changes. */
-var CACHE = 'watchra-1.0.0';
+var CACHE = 'watchra-1.1.0';
 var FILES = ['./', 'index.html', 'core.js', 'app.js', 'inv.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener('activate', function (e) {

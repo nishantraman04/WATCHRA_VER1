@@ -1,4 +1,4 @@
-WATCH-RA app, version 1.0.0 (Phase 1 prototype)
+WATCH-RA app, version 1.1.0 (Phase 1 prototype)
 ================================================
 
 What this folder is
@@ -56,6 +56,11 @@ Investigator > Output > Download the Excel workbook. Sheets:
   Correlations   Phase 1 correlations
 The backup (.json) holds everything, photos included. Backups of several patients can be pooled
 on one phone or computer: Output > Pooled analysis.
+
+Changes in version 1.1.0
+------------------------
+- Hand photographs are taken one hand at a time, so the patient needs no helper.
+  The right hand is photographed with the phone in the left hand, and the left hand with the phone in the right.
 
 D. Limits of this version
 -------------------------
